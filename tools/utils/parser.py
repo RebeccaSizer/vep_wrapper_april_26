@@ -15,7 +15,6 @@ def csv_to_variants(file_path):
 
     with open("data/variantsRS.txt", "w") as new_file:
         for index, row in values.iterrows():
-            print(row)
 
             transcript = row.loc[transcript_col]
             change = row.loc["c. nomenclature"]
