@@ -118,9 +118,104 @@ def convert_hgvs_to_genomic(file_path, genome_build):
                 else:
                     unannotated.write(f"Variant {var} not a SNP and cannot be annotated \n")
             
+def genomic_to_vcf(file_path):
+    """
+    Convert genomic HGVS variants to VCF format.
+
+    This function reads a file containing genomic-level HGVS variant 
+    descriptions (e.g. NC_000013.11:g.32316461C>T) and converts each 
+    variant into Variant Call Format (VCF) fields suitable for 
+    downstream tools such as Ensembl VEP.
+
+    The function parses chromosome accession, genomic position, 
+    reference allele, and alternate allele from the HGVS string and 
+    writes a properly formatted VCF file including required columns:
+
+        CHROM  POS  ID  REF  ALT  QUAL  FILTER  INFO
+
+    Parameters
+    ----------
+    file_path : str
+        Path to a file containing genomic HGVS variants. 
+        The file is expected to contain one variant per line.
+
+    Returns
+    -------
+    None
+        A VCF-formatted file is written to disk. The function does not 
+        return any value.
+
+    Notes
+    -----
+    - Only simple SNPs (e.g. g.123A>T) are supported.
+    - Insertions, deletions, duplications, and complex variants 
+      are not currently handled.
+    - Chromosome accession numbers (e.g. NC_000013.11) must correspond 
+      to the appropriate reference genome assembly.
+    - Output is intended for compatibility with tools such as VEP.
+    """
+
+    chrom_map = { 
+    "NC_000001": "1", "NC_000002" : "2", "NC_000003": "3", 
+    "NC_000004": "4", "NC_000005" : "5", "NC_000006": "6", 
+    "NC_000007": "7", "NC_000008": "8", "NC_000009": "9", 
+    "NC_000010": "10", "NC_000011": "11", "NC_000012": "12", 
+    "NC_000013": "13", "NC_000014": "14", "NC_000015": "15", 
+    "NC_000016": "16", "NC_000017": "17", "NC_000018": "18", 
+    "NC_000019": "19", "NC_000020": "20", "NC_000021": "21", 
+    "NC_000022": "22", "NC_000023": "X", "NC_000024": "Y", 
+    "NC_012920": "MT", 
+    } 
+
+    with open ("VEP.vcf", "w") as new_file, \
+        open(file_path, "r") as genomic_variants:
+
+        new_file.write("#CHROM" + "\t" +  "POS" + "\t" + "ID" 
+                        + "\t" + "REF" + "\t" + "ALT" + "\t" + 
+                        "QUAL" + "\t" + "FILTER" + "\t" + "INFO" + "\n")
+
+        for line in genomic_variants:
+            line = line.strip()
+            parts = line.split("\t")
+        
+            if "NC" not in line:
+                logging.warning(f"Line does not contain a RefSeq accession: {line}")
+                continue
+
+            for part in parts:
+
+                if part.startswith("NC"):
+                    
+                    logging.info(f"Starting processing of {part} into vcf")
+                    
+                    try:
+
+                        accession, hgvs_part = part.split(":g.")
+                        base_accession = accession.split(".")[0]
+                        chromosome = chrom_map.get(base_accession)
+                        
+                        if not chromosome:
+                            logging.error(f"Unknown chromosome accession: {accession}")
+                            continue
+
+                        match = re.match(r"(\d+)([ACGT])>([ACGT])", hgvs_part)
+
+                        if match:
+                            position = match.group(1)
+                            ref = match.group(2)
+                            alt = match.group(3)
+                        else:
+                            logging.warning(f"Could not parse HGVS string: {hgvs_part}")
+                            continue
+
+                        new_file.write(f"{chromosome}\t{position}\t.\t{ref}\t{alt}\t.\t.\t.\n")
+                        logging.debug(f"Successfully converted {part} → {chromosome}:{position} {ref}>{alt}")
+                    
+                    except Exception as e:
+                        logging.error(f"Error processing {part}: {e}")
 
 if __name__=="__main__":
-    variant_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/variantsRS.txt"
-    #variant_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/input/test_data.txt"
-    convert_hgvs_to_genomic(variant_file, "GRCh38")
+    #variant_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/variantsRS.txt"
+    variant_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/input/test_variant.txt"
+    genomic_to_vcf(variant_file)
 
