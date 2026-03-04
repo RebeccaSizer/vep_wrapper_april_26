@@ -13,8 +13,11 @@ def convert_hgvs_to_genomic(file_path, genome_build):
     with open (file_path) as transcript_file:
 
         with open ("data/genomic_variants", "w") as new_file, \
-            open ("data/unannotated variants", "w") as unannotated:
-        
+            open ("data/unannotated_variants", "w") as unannotated:
+
+            new_file.write("original_variant" + "\t" + "VV_variant_key" + "\t" + "genomic_variant" + "\n")
+            unnanotated.write("unannotated_variants:" + "\n")
+
             for var in transcript_file:
                 time.sleep(0.5)
                 var = var.strip()
@@ -33,12 +36,12 @@ def convert_hgvs_to_genomic(file_path, genome_build):
                     print(variant_key)
                     genomic = data[variant_key]["primary_assembly_loci"][genome_build]["hgvs_genomic_description"]
                     print(genomic)
-                    new_file.write(var + "\t" + variant_key + "\t" + genomic)
+                    new_file.write(var + "\t" + variant_key + "\t" + genomic + "\n")
 
                 else:
                 
                     print(var)
-                    unannotated.write(f"Variant {var} not a SNP and cannot be annotated")
+                    unannotated.write(f"Variant {var} not a SNP and cannot be annotated \n")
             
         new_file.close()
         unannotated.close()
