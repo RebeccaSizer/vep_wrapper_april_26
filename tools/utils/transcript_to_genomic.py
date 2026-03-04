@@ -16,7 +16,7 @@ def convert_hgvs_to_genomic(file_path, genome_build):
             open ("data/unannotated_variants", "w") as unannotated:
 
             new_file.write("original_variant" + "\t" + "VV_variant_key" + "\t" + "genomic_variant" + "\n")
-            unnanotated.write("unannotated_variants:" + "\n")
+            unannotated.write("unannotated_variants:" + "\n")
 
             for var in transcript_file:
                 time.sleep(0.5)
