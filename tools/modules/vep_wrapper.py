@@ -3,11 +3,12 @@ import subprocess
 
 def vep_wrapper(input_path, output_filename_annotated, output_filename_unnanotated, genome_build:str):
 
-    input_abs_path = os.path.dirname(input_path)
+    input_abs_path = os.path.dirname(input_path) + "/"
+    print(input_abs_path)
     input_path_file = os.path.abspath(input_path)
     input_file_name = input_path_file.split("/")[-1]
+    print(input_file_name)
     
-
     try:
         if "38" in genome_build:
                 
@@ -59,7 +60,7 @@ def vep_wrapper(input_path, output_filename_annotated, output_filename_unnanotat
     return result
 
 if __name__ == "__main__":
-    results = vep_wrapper("/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/aparamati/test_variant_genomic.txt", 
+    results = vep_wrapper("/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/VEP.vcf", 
                         "output_annotate", "output_unannotate", "GRCh38")
 
     print(results.stderr)

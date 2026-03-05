@@ -167,7 +167,7 @@ def genomic_to_vcf(file_path):
     "NC_012920": "MT", 
     } 
 
-    with open ("VEP.vcf", "w") as new_file, \
+    with open ("data/VEP.vcf", "w") as new_file, \
         open(file_path, "r") as genomic_variants:
 
         new_file.write("#CHROM" + "\t" +  "POS" + "\t" + "ID" 
