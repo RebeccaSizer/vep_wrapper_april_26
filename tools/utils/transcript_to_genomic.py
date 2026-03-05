@@ -2,6 +2,7 @@ import requests
 import re
 import time
 import logging
+import os
 
 logging.basicConfig(
     level=logging.DEBUG,  # Change to DEBUG for more detail
@@ -55,6 +56,20 @@ def convert_hgvs_to_genomic(file_path, genome_build):
     - 3 attempts are made to make the API call. This should help reduce the number of 429 errors
         caused by too many API requests
     """
+    
+    path_to_file = os.path.dirname(file_path)
+
+    new_file_name = file_path.split("/")[-1]
+
+    annotated_file_name = new_file_name.replace("_HGVS_variant", "_genomic_variants")
+    unannotated_file_name = new_file_name.replace("_HGVS_variant", "_unannotated_variants")
+
+    # Join directory and new names
+    annotated_file_path = os.path.join(path_to_file, annotated_file_name)
+    unannotated_file_path = os.path.join(path_to_file, unannotated_file_name)
+
+    logging.info(f"output path location: {annotated_file_path}")
+    
     assembly_build = genome_build.lower()
     vcf_lines = []
     base_url_vv = f"https://rest.variantvalidator.org/VariantValidator/variantvalidator/{genome_build}/"
@@ -62,8 +77,8 @@ def convert_hgvs_to_genomic(file_path, genome_build):
 
     with open (file_path) as transcript_file:
 
-        with open ("data/genomic_variants", "w") as new_file, \
-            open ("data/unannotated_variants", "w") as unannotated:
+        with open (annotated_file_path, "w") as new_file, \
+            open (unannotated_file_path, "w") as unannotated:
 
             new_file.write("original_variant" + "\t" + "VV_variant_key" + "\t" + "genomic_variant" + "\n")
             unannotated.write("unannotated_variants:" + "\n")
@@ -117,6 +132,8 @@ def convert_hgvs_to_genomic(file_path, genome_build):
 
                 else:
                     unannotated.write(f"Variant {var} not a SNP and cannot be annotated \n")
+        
+    return annotated_file_path
             
 def genomic_to_vcf(file_path):
     """
@@ -167,7 +184,18 @@ def genomic_to_vcf(file_path):
     "NC_012920": "MT", 
     } 
 
-    with open ("VEP.vcf", "w") as new_file, \
+
+    path_to_file = os.path.dirname(file_path)
+
+    new_file_name = file_path.split("/")[-1]
+
+    vcf_file_name = new_file_name.replace("_genomic_variants.txt","_minimal_vcf.vcf")
+    
+
+    # Join directory and new names
+    vcf_file_path = os.path.join(path_to_file, vcf_file_name)
+
+    with open (vcf_file_path, "w") as new_file, \
         open(file_path, "r") as genomic_variants:
 
         new_file.write("#CHROM" + "\t" +  "POS" + "\t" + "ID" 
@@ -214,8 +242,13 @@ def genomic_to_vcf(file_path):
                     except Exception as e:
                         logging.error(f"Error processing {part}: {e}")
 
+    return vcf_file_path
+
 if __name__=="__main__":
-    #variant_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/variantsRS.txt"
-    variant_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/input/test_variant.txt"
+    
+    HGVS_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_HGVS_variant.txt"
+    genomic_file = ""
+
+    convert_hgvs_to_genomic(HGVS_file, "GRCh38")
     genomic_to_vcf(variant_file)
 
