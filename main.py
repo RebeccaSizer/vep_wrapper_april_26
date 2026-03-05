@@ -2,46 +2,48 @@
 """
 Transcript annotation pipeline:
 
-
 """
 import os
 import logging
+import re
+
 from tools.utils.parser import csv_to_variants
 from tools.utils.transcript_to_genomic import convert_hgvs_to_genomic, genomic_to_vcf
 from tools.modules.vep_wrapper import vep_wrapper
 
-def run_vep_pipeline(transcript_file, genome_build="GRCh38"):
+logging.basicConfig(
+    level=logging.DEBUG,  # Change to DEBUG for more detail
+    format="%(asctime)s - %(levelname)s - %(message)s",
+    handlers=[
+        logging.FileHandler("variant_conversion.log"),
+        logging.StreamHandler()  # prints to console as well
+    ]
+)
+
+def run_vep_pipeline(csv_file_path, genome_build):
     """
     Full pipeline: CSV -> transcript HGVS -> genomic HGVS -> VCF -> VEP annotation -> CSV + annotation
     """
 
     # Step 0: extract transcript-level HGVS from CSV
-    transcript_file = csv_to_transcript_hgvs(csv_file, column_name=hgvs_column)
+    transcript_file = csv_to_variants(csv_file_path)
     logging.info(f"Transcript-level HGVS extracted to {transcript_file}")
 
     # Step 1: convert transcript HGVS -> genomic HGVS
-    genomic_file = "data/genomic_variants.txt"
-    unannotated_file_1 = "data/unannotated_transcripts.txt"
-    
-    convert_hgvs_to_genomic(transcript_file, genome_build, 
-                            output_genomic=genomic_file,
-                            output_unannotated=unannotated_file_1)
-    logging.info(f"Genomic variants written to {genomic_file}")
+    genomic_variants, unnanotated_variants = convert_hgvs_to_genomic(transcript_file, genome_build)
+    logging.info(f"Genomic variants written to {genomic_variants}")
+    logging.info(f"Unnanotated variants written {unnanotated_variants}")
 
-    # Step 2: convert genomic HGVS -> VCF
-    vcf_file = "/data/VEP.vcf"  # must be inside Docker mount
-    unannotated_file_2 = "data/unannotated_genomic.txt"
-    genomic_to_vcf(genomic_file, vcf_file, unannotated_file_2)
+    vcf_file = genomic_to_vcf(genomic_variants)
     logging.info(f"VCF written to {vcf_file}")
 
     # Step 3: run VEP
-    output_annotated = "data/output_annotated.vcf"
-    output_unannotated = "data/output_unannotated.txt"
-    result = vep_wrapper(vcf_file, output_annotated, output_unannotated, genome_build)
+    result = vep_wrapper(vcf_file, genome_build)
+    logging.info(f"vep command ran for {vcf_file}")
     
-    if result.returncode != 0:
-        logging.error(f"VEP failed: {result.stderr}")
-    else:
-        logging.info(f"VEP completed successfully: {output_annotated}")
+    return result
 
-    return output_annotated, output_unannotated
+
+if __name__=="__main__":
+    cvs_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv.csv"
+    main_process = run_vep_pipeline(cvs_file, "GRCh38")
