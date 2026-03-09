@@ -38,7 +38,7 @@ def run_vep_pipeline(csv_file_path, genome_build):
     logging.info(f"VCF written to {vcf_file}")
 
     # Step 3: run VEP
-    result = vep_wrapper(vcf_file, genome_build)
+    result, vep_file_path = vep_wrapper(vcf_file, genome_build)
     logging.info(f"vep command ran for {vcf_file}")
     
     return result

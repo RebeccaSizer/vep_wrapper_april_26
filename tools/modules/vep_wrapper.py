@@ -23,8 +23,8 @@ def vep_wrapper(input_path, genome_build: str):
     logging.info(f"Resolved directory: {path_to_file}")
     logging.info(f"VCF file name: {vcf_file_name}")
 
-    vep_file_annotated = vcf_file_name.replace("_minimal_vcf.vcf", "_vep_output_annotated.vcf")
-    vep_file_unannotated = vcf_file_name.replace("_minimal_vcf.vcf", "_vep_output_unannotated.vcf")
+    vep_file_annotated = vcf_file_name.replace("_minimal_vcf.vcf", "_vep_output_annotated.tsv")
+    vep_file_unannotated = vcf_file_name.replace("_minimal_vcf.vcf", "_vep_output_unannotated.tsv")
 
     vep_file_path = os.path.join(path_to_file, vep_file_annotated)
 

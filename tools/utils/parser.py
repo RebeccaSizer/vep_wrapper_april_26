@@ -80,7 +80,6 @@ def csv_to_variants(file_path):
 
 def csv_annotation(csv_file_path, vep_file_path):
 
-   
     df = pd.read_csv(csv_file_path, sep="\t")  
 
     vep_df = pd.read_csv(vep_file_path, comment='##', sep="\t")
@@ -107,7 +106,7 @@ def csv_annotation(csv_file_path, vep_file_path):
 if __name__ =="__main__":
 
     file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv.csv"
-    vep_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_vep_output_annotated.vcf"
+    vep_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_vep_output_annotated.tsv"
     result = csv_annotation(file, vep_file)
     
 
