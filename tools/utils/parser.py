@@ -77,10 +77,39 @@ def csv_to_variants(file_path):
 
     return f"{path_to_file}/{new_file_name}"
 
+
+def csv_annotation(csv_file_path, vep_file_path):
+
+   
+    df = pd.read_csv(csv_file_path, sep="\t")  
+
+    vep_df = pd.read_csv(vep_file_path, comment='##', sep="\t")
+
+    vep_df_unique = vep_df.drop_duplicates(subset="Feature", keep="first")
+
+    vep_indexed = vep_df_unique.set_index('Feature')
+
+    transcript_col = csv_file.loc[:, 
+            csv_file.columns.str.contains("transcript")
+    ]
+
+    for idx, row in df.iterrows():
+        transcript = row[transcript_col]
+        if transcript in vep_indexed.index:
+            df.at[idx, 'REVEL'] = vep_indexed.at[transcript, 'REVEL']
+            df.at[idx, 'BayesDel'] = vep_indexed.at[transcript, 'BayesDel']
+            df.at[idx, 'AlphaMissense'] = vep_indexed.at[transcript, 'AlphaMissense']
+        # else: leave as is (NaN or empty)
+
+    # Save back to CSV
+    df.to_csv("transcripts_with_scores.csv", index=False)
+
 if __name__ =="__main__":
 
     file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv.csv"
-    result = csv_to_variants(file)
-    print(result)
+    vep_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_vep_output_annotated.vcf"
+    result = csv_annotation(file, vep_file)
+    
+
 
     
