@@ -58,7 +58,7 @@ def vep_wrapper(input_path, genome_build: str):
                 "-o", f"/data/{vep_file_annotated}",
                 "--format", "vcf",
                 "--skipped_variants_file", f"/data/{vep_file_unannotated}",
-                "--assembly", "GRCh38",
+                "--assembly", f"{genome_build}",
                 "--refseq",
                 "--offline",
                 "--cache",
@@ -67,13 +67,15 @@ def vep_wrapper(input_path, genome_build: str):
                 "--fork", "16",
                 "--fasta", "/ref/GRCh38_masked_v2_decoy_excludes_GPRIN2_DUSP22_FANCD2.fa",
                 "--exclude_predicted",
+                "--hgvsg",
                 "--show_ref_allele",
                 "--uploaded_allele",
                 "--check_existing",
                 "--transcript_version",
                 "--plugin", "AlphaMissense,file=/vep/resources/alphamissense/AlphaMissense_hg38.tsv.gz",
                 "--plugin", "REVEL,file=/vep/resources/revel/new_tabbed_revel_grch38.tsv.gz,no_match=1",
-                "--plugin", "BayesDel,file=/vep/resources/bayesdel/BayesDel_170824_noAF.GRCh38.gz"
+                "--plugin", "BayesDel,file=/vep/resources/bayesdel/BayesDel_170824_noAF.GRCh38.gz",
+                "--force_overwrite"
             ]
 
             logging.info("Docker command successfully built")
@@ -133,9 +135,6 @@ if __name__ == "__main__":
     
     results_test, file_path = vep_wrapper("/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_minimal_vcf.vcf", 
                             "GRCh38")
-
-    print(results_test.stderr)
-    print(results_test.stdout)
     
     
         
