@@ -78,36 +78,57 @@ def csv_to_variants(file_path):
     return f"{path_to_file}/{new_file_name}"
 
 
+
+import pandas as pd
+
 def csv_annotation(csv_file_path, vep_file_path):
 
-   
-    df = pd.read_csv(csv_file_path, sep="\t")  
+    # Find VEP header
+    with open(vep_file_path, "r") as f:
+        for line in f:
+            if line.startswith("#") and not line.startswith("##"):
+                header = line.strip().lstrip("#").split("\t")
+                print(header)
+                break
 
-    vep_df = pd.read_csv(vep_file_path, comment='##', sep="\t")
+    # Load VEP dataframe
+    vep_df = pd.read_csv(
+        vep_file_path,
+        sep="\t",
+        comment="#",
+        names=header,
+        dtype=str
+    )
 
-    vep_df_unique = vep_df.drop_duplicates(subset="Feature", keep="first")
+    df = pd.read_csv(csv_file_path)
 
-    vep_indexed = vep_df_unique.set_index('Feature')
+    # Keep only needed columns
+    vep_subset = vep_df[["Feature", "REVEL", "BayesDel", "am_pathogenicity"]]
 
-    transcript_col = csv_file.loc[:, 
-            csv_file.columns.str.contains("transcript")
-    ]
+    # Remove duplicates
+    vep_subset = vep_subset.drop_duplicates(subset="Feature")
 
-    for idx, row in df.iterrows():
-        transcript = row[transcript_col]
-        if transcript in vep_indexed.index:
-            df.at[idx, 'REVEL'] = vep_indexed.at[transcript, 'REVEL']
-            df.at[idx, 'BayesDel'] = vep_indexed.at[transcript, 'BayesDel']
-            df.at[idx, 'AlphaMissense'] = vep_indexed.at[transcript, 'AlphaMissense']
-        # else: leave as is (NaN or empty)
+    # Convert to dictionary indexed by transcript
+    vep_dict = vep_subset.set_index("Feature").to_dict("index")
 
-    # Save back to CSV
-    df.to_csv("transcripts_with_scores.csv", index=False)
+    # Fill existing columns
+    for i, row in df.iterrows():
+        transcript = row["transcript"]
+
+        if transcript in vep_dict:
+            df.at[i, "REVEL"] = vep_dict[transcript]["REVEL"]
+            df.at[i, "BayesDel"] = vep_dict[transcript]["BayesDel"]
+            df.at[i, "am_pathogenicity"] = vep_dict[transcript]["am_pathogenicity"]
+
+    # Save file
+    df.to_csv("annotated_variants.csv", index=False)
+
+    return df
 
 if __name__ =="__main__":
 
     file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv.csv"
-    vep_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_vep_output_annotated.vcf"
+    vep_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_vep_output_annotated.tsv"
     result = csv_annotation(file, vep_file)
     
 
