@@ -68,7 +68,7 @@ def vep_wrapper(input_path, genome_build: str):
                 "--fasta", "/ref/GRCh38_masked_v2_decoy_excludes_GPRIN2_DUSP22_FANCD2.fa",
                 "--exclude_predicted",
                 "--canonical",
-                "--hgvsg",
+                "--hgvs",
                 "--show_ref_allele",
                 "--uploaded_allele",
                 "--check_existing",
