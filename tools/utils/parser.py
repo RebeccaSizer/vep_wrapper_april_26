@@ -13,17 +13,7 @@ logging.basicConfig(
         logging.StreamHandler()  # prints to console as well
     ]
 )
-import logging
-import os
 
-logging.basicConfig(
-    level=logging.DEBUG,  # Change to DEBUG for more detail
-    format="%(asctime)s - %(levelname)s - %(message)s",
-    handlers=[
-        logging.FileHandler("variant_conversion.log"),
-        logging.StreamHandler()  # prints to console as well
-    ]
-)
 
 def csv_to_variants(file_path):
 
