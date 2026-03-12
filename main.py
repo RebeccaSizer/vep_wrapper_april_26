@@ -7,7 +7,7 @@ import os
 import logging
 import re
 
-from tools.utils.parser import csv_to_variants
+from tools.utils.parser import csv_to_variants, csv_annotation
 from tools.utils.transcript_to_genomic import convert_hgvs_to_genomic, genomic_to_vcf
 from tools.modules.vep_wrapper import vep_wrapper
 
@@ -40,8 +40,12 @@ def run_vep_pipeline(csv_file_path, genome_build):
     # Step 3: run VEP
     result, vep_file_path = vep_wrapper(vcf_file, genome_build)
     logging.info(f"vep command ran for {vcf_file}")
+
+    #Step 4: annotate the CSV file 
+    csv_annotated_output = csv_annotation(vep_file_path, csv_file_path)
+    logging.info(f"Annotating Original CSV {csv_file_path}")
     
-    return result
+    return csv_annotated_output
 
 
 if __name__=="__main__":
