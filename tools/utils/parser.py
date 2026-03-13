@@ -1,10 +1,12 @@
 #first create a function that takes the text file and converts it to a minimal vcf file
-#import packages
+
+#import packages needed to run the script 
 import pandas as pd 
 import numpy as np
 import logging
 import os
 
+#set up the logging configuration to track files
 logging.basicConfig(
     level=logging.DEBUG,  # Change to DEBUG for more detail
     format="%(asctime)s - %(levelname)s - %(message)s",
@@ -14,12 +16,13 @@ logging.basicConfig(
     ]
 )
 
-
+#This script will parse a CSV and create a list that contains variants in HGVS nomenclature. 
 def csv_to_variants(file_path):
 
     """
     Extract transcript HGVS variants from a CSV/TSV file and write them
-    to a text file in transcript:change format.
+    to a list in transcript:change format. File must contain column headers
+    containing 'transcript' and 'c. nomenclature'.
 
     Parameters
     ----------
@@ -28,23 +31,23 @@ def csv_to_variants(file_path):
 
     Returns
     -------
-    str
-        Path to the output file containing transcript-level HGVS variants.
+    variants: list
+        A list containing variants from the CSV in transcript:change format.
+        example: [NM_001009944.2:c.965C>T, NM_001009944.2:c.290A>G, NM_001009944.2:c.301A>G]
+
     """
-    #set the path to a subdirectory data, with the name of the file + an extension
-    path_to_file = os.path.dirname(file_path)
-    logging.info(f"output path location: {path_to_file}")
-    new_file_name = file_path.split("/")[-1] 
-    new_file_name = new_file_name.split(".")[0] 
-    new_file_name = new_file_name + "_HGVS_variant.txt"
-    new_file_path = f"{path_to_file}/{new_file_name}"
+    #create a list object to store the variants from the CSV
+    variants = []
 
     # Load your variants file (tab-separated, no header)
     try:
         
         logging.info(f"Starting processing file: {file_path}")
 
+        #read the CSV using pandas as a dataframe 
         csv_file = pd.read_csv(file_path, sep="\t")
+        
+        #.loc allows you to access a column by the label. : selects all rows. | means OR  
         values = csv_file.loc[:, 
             csv_file.columns.str.contains("transcript") | 
             (csv_file.columns == "c. nomenclature")
@@ -52,32 +55,43 @@ def csv_to_variants(file_path):
 
         logging.debug(f"Detected columns: {list(values.columns)}")
 
+        #set the column names to variables
         transcript_col = values.columns[values.columns.str.contains("transcript")][0]
+        c_col = values.columns[values.columns.str.contains("c. nomenclature")][0]
+
         logging.info(f"Using transcript column: {transcript_col}")
+        logging.info(f"Using HGVS c. nomenclature column: {c_col}")
 
-        with open(new_file_path, "w") as new_file:
-            for index, row in values.iterrows():
 
-                transcript = row.loc[transcript_col]
-                change = row.loc["c. nomenclature"]
+        #create a loop to iterate through the rows in the values df
+        for index, row in values.iterrows():
 
-                if "delins" in change:
-                    hgvs_fixed = change 
+            transcript = row.loc[transcript_col]
+            change = row.loc[c_col]
+            
+            type_of_var = ["delins", "del", "dup", "ins"]
 
-                else:
-                    hgvs_fixed = change.replace("_", ">")
+            for x in type_of_var:
+                if x in change:
+                    hgvs_fixed = change
 
-                variant = transcript + ":" + hgvs_fixed
-                
-                new_file.write(variant + "\n")
+            else:
+                hgvs_fixed = change.replace("_", ">")
+
+            variant = transcript + ":" + hgvs_fixed
+            variants.append(variant)
             
     except Exception as e:
         logging.error(f"Error writing output variants file: {e}")
         raise
     
-        new_file.close()
+    no_of_variants = len(variants)
+    
+    logging.info(f"Number of variants found: {no_of_variants}")
+    
+    return variants 
 
-    return f"{path_to_file}/{new_file_name}"
+
 
 def vep_parser(vep_file_path):
 
@@ -190,8 +204,10 @@ if __name__ =="__main__":
 
     file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv.csv"
     vep_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_vep_output_annotated.tsv"
+    csv_parse = csv_to_variants(file)
+    print(csv_parse)
     #vep_parse = vep_parser(vep_file)
-    result = csv_annotation(vep_file, file)
+    #result = csv_annotation(vep_file, file)
     
 
 

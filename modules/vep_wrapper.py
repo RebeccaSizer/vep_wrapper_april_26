@@ -1,0 +1,153 @@
+import os 
+import subprocess
+import logging
+from modules import settings
+
+logging.basicConfig(
+    level=logging.DEBUG,  # Change to DEBUG for more detail
+    format="%(asctime)s - %(levelname)s - %(message)s",
+    handlers=[
+        logging.FileHandler("variant_conversion.log"),
+        logging.StreamHandler()  # prints to console as well
+    ]
+)
+
+def vep_wrapper(input_path, plugins):
+
+    logging.info("Starting VEP wrapper")
+    logging.info(f"Input path: {input_path}")
+    logging.info(f"Genome build: {settings.ASSEMBLY}")
+    logging.info(f"Pluggins: {plugins}")
+
+    path_to_file = os.path.dirname(input_path)
+    vcf_file_name = os.path.basename(input_path)
+
+    logging.info(f"Resolved directory: {path_to_file}")
+    logging.info(f"VCF file name: {vcf_file_name}")
+
+    vep_file_annotated = vcf_file_name.replace("_minimal_vcf.vcf", "_vep_output_annotated.tsv")
+    vep_file_unannotated = vcf_file_name.replace("_minimal_vcf.vcf", "_vep_output_unannotated.tsv")
+
+    vep_file_path_annotated = os.path.join(path_to_file, vep_file_annotated)
+    vep_file_path_unannotated = os.path.join(path_to_file, vep_file_unannotated)
+
+    logging.info(f"Annotated output file: {vep_file_path}")
+    logging.info(f"Unannotated output file: {vep_file_unannotated}")
+
+    try:
+
+        if "38" in settings.ASSEMBLY:
+
+            logging.info("Building Docker command for VEP execution for build GRCh38")
+
+            docker_command = [
+                "docker", "run", "--rm",
+                "-v", f"{path_to_file}:/data/",
+                "-v", f"{settings.VEP_BASE}:/vep/",
+                "-v", f"{settings.REFERENCE_GRCH38_PATH}:/ref/",
+                "swglh/ensembl-vep:86",
+                "vep",
+                "--tab",
+                "-i", f"/data/{vcf_file_name}",
+                "-o", f"/data/{vep_file_annotated}",
+                "--format", "vcf",
+                "--skipped_variants_file", f"/data/{vep_file_unannotated}",
+                "--assembly", f"{settings.ASSEMBLY}",
+                "--refseq",
+                "--offline",
+                "--cache",
+                "--dir_cache", "/vep/",
+                "--cache_version", f"{settings.CACHE_VERSION}",
+                "--fork", "16",
+                "--fasta", f"/ref/{settings.REFERENCE_GRCH38}",
+                "--exclude_predicted",
+                "--canonical",
+                "--hgvs",
+                "--show_ref_allele",
+                "--uploaded_allele",
+                "--check_existing",
+                "--transcript_version",
+                "--force_overwrite"
+            ]
+
+            if "alphamissense" in plugins:
+                docker_command.append("--plugin")
+                docker_command.append(f"AlphaMissense,file=/vep/{settings.ALPHA_MISSENSE}")
+
+            if "revel" in plugins:
+                docker_command.append("--plugin")
+                docker_command.append(f"REVEL,file=/vep/{settings.REVEL},no_match=1")
+                
+            if "bayesdel" in plugins:
+                docker_command.append("--plugin")
+                docker_command.append(f"BayesDel,file=/vep/{settings.BAYESDEL}")
+                
+            if "spliceai" in plugins:
+                docker_command.append("--plugin")
+                docker_command.append(f"SpliceAI,snv=/vep/{settings.SPLICE_AI_SNV}")
+                docker_command.append("--plugin")
+                docker_command.append(f"SpliceAI,file=/vep/{settings.SPLICE_AI_INDEL}")
+
+            if "maxentscan" in plugins:
+                docker_command.append("--plugin")
+                docker_command.append(f"MaxEntScan,/vep/{settings.MAXENTSCAN}")
+
+            if "dbsc_snv" in plugins:
+                docker_command.append("--plugin")
+                docker_command.append(f"dbscSNV,/vep/{settings.DBSC_SNV}")
+
+            logging.info("Docker command successfully built")
+
+        elif "37" in genome_build:
+
+            logging.error("GRCh37 not currently supported. If you want to run GRCh37, please download the necessary plugins and change the settings.py file")
+            return
+
+        else:
+
+            logging.error(f"Invalid genome build provided: {genome_build}")
+            return
+
+    except Exception as e:
+
+        logging.exception("Error while constructing Docker command")
+        print(f"There was an error: {e}")
+        return
+
+    try:
+
+        logging.info("Running VEP Docker command")
+
+        logging.info("Full command:")
+        logging.info(" ".join(docker_command))
+
+        result = subprocess.run(
+            docker_command,
+            text=True,
+            capture_output=True
+        )
+
+        logging.info(f"VEP finished with return code: {result.returncode}")
+
+        logging.info("----- VEP STDOUT -----")
+        logging.info(result.stdout)
+
+        logging.info("----- VEP STDERR -----")
+        logging.error(result.stderr)
+
+        if result.returncode != 0:
+            logging.error("VEP execution failed")
+
+    except Exception:
+
+        logging.exception("Error occurred while running VEP subprocess")
+        raise
+
+    return result, vep_file_path
+
+if __name__ == "__main__":
+    #results = vep_wrapper("/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_minimal_vcf.vcf", 
+                            #"GRCh38")
+    
+    results_test, file_path = vep_wrapper("/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_minimal_vcf.vcf", 
+                            "GRCh38")

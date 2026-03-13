@@ -41,8 +41,11 @@ def run_vep_pipeline(csv_file_path, genome_build):
     result, vep_file_path = vep_wrapper(vcf_file, genome_build)
     logging.info(f"vep command ran for {vcf_file}")
     
-    return result
-
+    #Step 4: annotate the CSV file 
+    csv_annotated_output = csv_annotation(vep_file_path, csv_file_path)
+    logging.info(f"Annotating Original CSV {csv_file_path}")
+    
+    return csv_annotated_output
 
 if __name__=="__main__":
     cvs_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv.csv"

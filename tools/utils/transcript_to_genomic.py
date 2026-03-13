@@ -3,6 +3,8 @@ import re
 import time
 import logging
 import os
+import tempfile
+import pandas as pd
 
 logging.basicConfig(
     level=logging.DEBUG,  # Change to DEBUG for more detail
@@ -13,25 +15,21 @@ logging.basicConfig(
     ]
 )
 
-def convert_hgvs_to_genomic(file_path, genome_build):
+def convert_hgvs_to_genomic(variants: list, genome_build: str):
 
     """
     Convert transcript-level HGVS c. variants to genomic HGVS descriptions 
     using the VariantValidator REST API.
 
     This function reads a file containing transcript-level variants 
-    (e.g. NM_000059.4:c.7790G>A), filters for simple SNPs using a regex 
-    pattern, and queries the VariantValidator API to retrieve the 
+    (e.g. NM_000059.4:c.7790G>A), and queries the VariantValidator API to retrieve the 
     corresponding genomic HGVS description for the specified genome build 
     (e.g. GRCh37 or GRCh38).
 
     Annotated variants are written to:
-        data/genomic_variants
+        tmp_folder/genomic_variants
     with the columns:
-        original_variant, VV_variant_key, genomic_variant
-
-    Variants that do not match the SNP pattern are written to:
-        data/unannotated_variants
+        original_variant, genomic_variant
 
     Parameters
     ----------
@@ -45,102 +43,87 @@ def convert_hgvs_to_genomic(file_path, genome_build):
 
     Returns
     -------
-    None
-        Results are written to output files; nothing is returned.
+    annotated_file_path: str
+        Results are written to output files.
+        File path to the file is returned
+        
 
     Notes
     -----
-    - Only simple SNPs matching the pattern:
-        NM_xxxxx.x:c.positionREF>ALT
-      are processed.
     - 3 attempts are made to make the API call. This should help reduce the number of 429 errors
         caused by too many API requests
-    """
+    """ 
     
-    path_to_file = os.path.dirname(file_path)
+    #set up the file path and name the file
+    df = pd.DataFrame(columns=["transcript", "genomic_location", "chr", "pos", "ref", "alt"])
 
-    new_file_name = file_path.split("/")[-1]
-
-    annotated_file_name = new_file_name.replace("_HGVS_variant", "_genomic_variants")
-    unannotated_file_name = new_file_name.replace("_HGVS_variant", "_unannotated_variants")
-
-    # Join directory and new names
-    annotated_file_path = os.path.join(path_to_file, annotated_file_name)
-    unannotated_file_path = os.path.join(path_to_file, unannotated_file_name)
-
-    logging.info(f"output path location: {annotated_file_path}")
+    logging.info(f"Creating dataframe to store results")
     
+    #normalise the assembly build, and set the base url
     assembly_build = genome_build.lower()
-    vcf_lines = []
     base_url_vv = f"https://rest.variantvalidator.org/VariantValidator/variantvalidator/{genome_build}/"
-    snp_pattern = r"[A-Z]{2}_[0-9]+\.\d+:c\.\d+[ACGT]>[ACGT]$"
 
-    with open (file_path) as transcript_file:
+    for var in variants:
 
-        with open (annotated_file_path, "w") as new_file, \
-            open (unannotated_file_path, "w") as unannotated:
-
-            new_file.write("original_variant" + "\t" + "VV_variant_key" + "\t" + "genomic_variant" + "\n")
-            unannotated.write("unannotated_variants:" + "\n")
-
-            for var in transcript_file:
-                var = var.strip()
-                
-                if re.search(snp_pattern, var):
-
-                    url = f"{base_url_vv}{var}/mane?content-type=application%2Fjson"
-                    logging.info(f"Querying VariantValidator for {var}. Requested URL: {url}")
+        #generate the URL for variant validator requests
+        url = f"{base_url_vv}{var}/mane?content-type=application%2Fjson"
+        logging.info(f"Querying VariantValidator for {var}. Requested URL: {url}")
             
-                    try:
-                        for attempt in range(1,4):
+        try:
+            for attempt in range(1,4):
                             
-                            logging.debug(f"{var} - Attempt {attempt} requesting URL")
-                            r = requests.get(url)
-                            logging.debug(f"{var} - Status code: {r.status_code}")
+                logging.debug(f"{var} - Attempt {attempt} requesting URL")
+                r = requests.get(url)
+                logging.debug(f"{var} - Status code: {r.status_code}")
 
-                            if r.status_code == 429:
-                                logging.warning(f"{var} - Rate limit hit (429). Retrying in 2 seconds...")
-                                time.sleep(2)
-                                continue
+                if r.status_code == 429:
+                    logging.warning(f"{var} - Rate limit hit (429). Retrying in 2 seconds...")
+                    time.sleep(2)
+                    continue
                             
-                            r.raise_for_status()
-                            break
-                    
-                        else:
-                            logging.error(f"{var} - Failed after 3 retry attempts")
-                            unannotated.write(f"{var} - API retry limit exceeded\n")
-                            continue
-
-                    except requests.exceptions.RequestException as e:
-                        logging.error(f"Request failed for {var}: {e}")
-                        unannotated.write(f"{var} - API request failed\n")
-                        continue
-                    
-                    logging.debug(f"{var} - Parsing JSON response")
-                    data = r.json()
-                    logging.info(f"{var} - Successfully retrieved API response")
-                
-                    # Extract genomic variant
-                    try:
-                        variant_key = list(data.keys())[0]
-                        genomic = data[variant_key]["primary_assembly_loci"][assembly_build]["hgvs_genomic_description"]
-                        new_file.write(var + "\t" + variant_key + "\t" + genomic + "\n")
-                    
-                    except Exception as e:
-                        logging.error(f"{var} - Failed to extract genomic variant: {e}")
-                        unannotated.write(f"{var} - Genomic extraction failed\n")
-
-                else:
-                    unannotated.write(f"Variant {var} not a SNP and cannot be annotated \n")
+                r.raise_for_status()
+                break
+            
+            else:
+                logging.error(f"{var} - Failed after 3 retry attempts")
+                current_row = {"transcript" : var, "genomic_location": "ERROR"}
+                df = pd.concat([df, pd.DataFrame([current_row])], ignore_index=True)
+                continue
+            
         
-    return annotated_file_path, unannotated_file_path
+
+        except requests.exceptions.RequestException as e:
+            logging.error(f"Request failed for {var}: {e}")
+            current_row = {"transcript" : var, "genomic_location": "ERROR"}
+            df = pd.concat([df, pd.DataFrame([current_row])], ignore_index=True)
+            continue
+                    
+        logging.debug(f"{var} - Parsing JSON response")
+        data = r.json()
+        logging.info(f"{var} - Successfully retrieved API response")
+        
+        # Extract genomic variant
+        try:
+            variant_key = list(data.keys())[0]
+            genomic = data[variant_key]["primary_assembly_loci"][assembly_build]["hgvs_genomic_description"]
+            chrom = data[variant_key]["primary_assembly_loci"][assembly_build]["vcf"]["chr"]
+            pos = data[variant_key]["primary_assembly_loci"][assembly_build]["vcf"]["pos"]
+            ref = data[variant_key]["primary_assembly_loci"][assembly_build]["vcf"]["ref"]
+            alt = data[variant_key]["primary_assembly_loci"][assembly_build]["vcf"]["alt"]
+            current_row = {"transcript" : var, "genomic_location": genomic, "chr": chrom, "pos": pos, "ref": ref, "alt": alt}
+            df = pd.concat([df, pd.DataFrame([current_row])], ignore_index=True)
+        
+        except Exception as e:
+            logging.error(f"{var} - Failed to extract genomic variant: {e}")
+        
+    return df
             
-def genomic_to_vcf(file_path):
+def genomic_to_vcf(variants):
     """
     Convert genomic HGVS variants to VCF format.
 
-    This function reads a file containing genomic-level HGVS variant 
-    descriptions (e.g. NC_000013.11:g.32316461C>T) and converts each 
+    This function reads a dataframe containing the transcript and genomic-level HGVS variant 
+    descriptions (e.g. NM_001009944.3:c.5150C>T and NC_000013.11:g.32316461C>T), chromosome, position, reference and alternate bases and converts each 
     variant into Variant Call Format (VCF) fields suitable for 
     downstream tools such as Ensembl VEP.
 
@@ -152,127 +135,81 @@ def genomic_to_vcf(file_path):
 
     Parameters
     ----------
-    file_path : str
-        Path to a file containing genomic HGVS variants. 
-        The file is expected to contain one variant per line.
+    variants : dataframe
+        A dataframe that contains the transcript and genomic-level HGVS variants
 
     Returns
     -------
     None
-        A VCF-formatted file is written to disk. The function does not 
+        A VCF-formatted file is written to disk in a temp folder. The function does not 
         return any value.
 
     Notes
     -----
-    - Only simple SNPs (e.g. g.123A>T) are supported.
-    - Insertions, deletions, duplications, and complex variants 
-      are not currently handled.
+    - SNPs Insertions, deletions, duplications, and complex variants 
+      are handled.
     - Chromosome accession numbers (e.g. NC_000013.11) must correspond 
       to the appropriate reference genome assembly.
     - Output is intended for compatibility with tools such as VEP.
     """
+    # Current working directory
+    cwd = os.getcwd()
 
-    chrom_map = { 
-    "NC_000001": "1", "NC_000002" : "2", "NC_000003": "3", 
-    "NC_000004": "4", "NC_000005" : "5", "NC_000006": "6", 
-    "NC_000007": "7", "NC_000008": "8", "NC_000009": "9", 
-    "NC_000010": "10", "NC_000011": "11", "NC_000012": "12", 
-    "NC_000013": "13", "NC_000014": "14", "NC_000015": "15", 
-    "NC_000016": "16", "NC_000017": "17", "NC_000018": "18", 
-    "NC_000019": "19", "NC_000020": "20", "NC_000021": "21", 
-    "NC_000022": "22", "NC_000023": "X", "NC_000024": "Y", 
-    "NC_012920": "MT", 
-    } 
+    # Path for temp directory inside cwd
+    tmp_dir = os.path.join(cwd, "tmp_dir")
 
+    # Create the directory if it doesn't exist
+    os.makedirs(tmp_dir, exist_ok=True)
 
-    path_to_file = os.path.dirname(file_path)
+    print(f"Temporary directory created at: {tmp_dir}")
 
-    new_file_name = file_path.split("/")[-1]
+    tmp_file_loc = os.path.join(tmp_dir, "sorted_vcf.vcf")
 
-    vcf_file_name = new_file_name.replace("_genomic_variants.txt","_minimal_vcf.vcf")
+    record = []
+
+    for index, row in variants.iterrows():
+
+        transcript = row["transcript"]
+        pos = row["pos"]
+        chrom = row["chr"]
+        ref = row["ref"]
+        alt = row["alt"]
+                    
+        logging.info(f"Starting processing of {index} : {row} into vcf")
     
-    # Join directory and new names
-    vcf_file_path = os.path.join(path_to_file, vcf_file_name)
+        record.append((transcript, chrom, pos, alt, ref))
 
-    with open (vcf_file_path, "w") as new_file, \
-        open(file_path, "r") as genomic_variants:
-
-        new_file.write("##fileformat=VCFv4.2")
-
-        new_file.write("#CHROM" + "\t" +  "POS" + "\t" + "ID" 
-                        + "\t" + "REF" + "\t" + "ALT" + "\t" + 
-                        "QUAL" + "\t" + "FILTER" + "\t" + "INFO" + "\n")
-
-        for line in genomic_variants:
-            line = line.strip()
-            parts = line.split("\t")
-        
-            if "NC" not in line:
-                logging.warning(f"Line does not contain a RefSeq accession: {line}")
-                continue
-
-            for part in parts:
-
-                if part.startswith("NC"):
-                    
-                    logging.info(f"Starting processing of {part} into vcf")
-                    
-                    try:
-
-                        accession, hgvs_part = part.split(":g.")
-                        base_accession = accession.split(".")[0]
-                        chromosome = chrom_map.get(base_accession)
-                        
-                        if not chromosome:
-                            logging.error(f"Unknown chromosome accession: {accession}")
-                            continue
-
-                        match = re.match(r"(\d+)([ACGT])>([ACGT])", hgvs_part)
-
-                        if match:
-                            position = match.group(1)
-                            ref = match.group(2)
-                            alt = match.group(3)
-                        else:
-                            logging.warning(f"Could not parse HGVS string: {hgvs_part}")
-                            continue
-
-                        new_file.write(f"{chromosome}\t{position}\t.\t{ref}\t{alt}\t.\t.\t.\n")
-                        logging.debug(f"Successfully converted {part} → {chromosome}:{position} {ref}>{alt}")
-                    
-                    except Exception as e:
-                        logging.error(f"Error processing {part}: {e}")
-    
     # Step 2: sort the VCF (after writing all variants)
+    record.sort(key=lambda x: (int(x[1]), x[2]))
+            
+    try:
+        with open(tmp_file_loc, "w") as new_file:
+            
+            new_file.write("##fileformat=VCFv4.2\n")
+            new_file.write("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
+
+            for var in record:
+
+                new_file.write(f"{var[1]}\t{var[2]}\t.\t{var[3]}\t{var[4]}\t.\t.\t.\n")
+
+            logging.debug(f"Successfully converted {var[0]} → {var[1]}:{var[2]} {var[3]}>{var[4]}")
+            
+    except Exception as e:
+        logging.error(f"Error processing {transcript}: {e}")
+
+    
     # Read back the variants
-    variants = []
-    with open(vcf_file_path, "r") as f:
-        headers = []
-        for line in f:
-            if line.startswith("#"):
-                headers.append(line)
-                continue
-            chrom, pos, vid, ref, alt, qual, filt, info = line.strip().split("\t")
-            variants.append((chrom, int(pos), ref, alt))
 
-    # Sort by chromosome, then position
-    variants.sort(key=lambda x: (x[0], x[1]))
-
-    # Write sorted VCF back
-    with open(vcf_file_path, "w") as f:
-        for h in headers:
-            f.write(h)
-        for chrom, pos, ref, alt in variants:
-            f.write(f"{chrom}\t{pos}\t.\t{ref}\t{alt}\t.\t.\t.\n")
-
-    logging.info(f"VCF sorted and saved: {vcf_file_path}")
-
-    return vcf_file_path
+    return tmp_file_loc
 
 if __name__=="__main__":
     
-    HGVS_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_HGVS_variant.txt"
+    HGVS_list = ['NM_001009944.2:c.965C>T', 'NM_001009944.2:c.290A>G', 'NM_001009944.2:c.301A>G', 'NM_001009944.2:c.349T>G', 
+                'NM_001009944.2:c.359T>C', 'NM_001009944.2:c.386G>T', 'NM_001009944.3:c.10939C>T', 'NM_001009944.3:c.11176T>C', 
+                'NM_001009944.3:c.2156A>T', 'NM_001009944.3:c.2486C>T', 'NM_001009944.3:c.2968_2969delinsCT']
+
     genomic_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_genomic_variants.txt"
-    #genomic_file, unannotated = convert_hgvs_to_genomic(HGVS_file, "GRCh38")
-    genomic_to_vcf(genomic_file)
+    
+    genomic_df = convert_hgvs_to_genomic(HGVS_list, "GRCh38")
+    genomic_to_vcf(genomic_df)
 
