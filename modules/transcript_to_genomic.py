@@ -81,7 +81,7 @@ def hgvs_vv(variants: list):
     for var in variants:
 
         #generate the URL for variant validator requests
-        url = f"{base_url_vv}{var}/refseq_select?content-type=application%2Fjson"
+        url = f"{base_url_vv}{var}/mane?content-type=application%2Fjson"
         logging.info(f"Querying VariantValidator for {var}. Requested URL: {url}")
             
         try:
