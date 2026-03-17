@@ -6,7 +6,7 @@ import numpy as np
 import logging
 import os
 from modules import settings
-from modules.transcript_to_genomic import hgvs_to_vcf
+from modules.transcript_to_genomic import hgvs_vv
 
 #set up the logging configuration to track files
 logging.basicConfig(
@@ -19,7 +19,7 @@ logging.basicConfig(
 )
 
 #This script will parse a CSV and create a list that contains variants in HGVS nomenclature. 
-def csv_to_variants(file_path, run_parse=True):
+def csv_to_variants(file_path):
 
     """
     Extract transcript HGVS variants from a CSV/TSV file and write them
@@ -132,46 +132,87 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
         df_vep = df_vep[df_vep["CANONICAL"] == "YES"]
         df_vep = df_vep.drop_duplicates(subset="HGVSc")
         df_vep = df_vep.set_index("HGVSc")
-
-        # read variant validator output
-        df_variants = pd.read_csv(vv_df)
-        
-
         logging.info(f"VEP output loaded. Shape: {df_vep.shape}")
 
         # map annotations
+        plugins = plugins or []
+        print(plugins)
+        print(df_vep.columns)
 
-        if "revel" in plugins:
-            df_variants["REVEL"] = df_variants["transcript"].map(df_vep["REVEL"])
-        
-        if "alphamissense" in plugins:
-            df_variants["AlphaMissense_class"] = df_variants["transcript"].map(df_vep["am_class"])
-            df_variants["AlphaMissense_pathogenicity"] = df_variants["transcript"].map(df_vep["am_pathogenicity"])
+        if plugins:
+            if "revel" in plugins and "REVEL" in df_vep.columns:
+                vv_df["REVEL"] = vv_df["transcript"].map(df_vep["REVEL"])
+            else:
+                logging.warning("REVEL column not found in VEP output")
+            
+            if "alphamissense" in plugins and "am_class" in df_vep.columns and "am_pathogenicity" in df_vep.columns:
+                vv_df["AlphaMissense_class"] = vv_df["transcript"].map(df_vep["am_class"])
+                vv_df["AlphaMissense_pathogenicity"] = vv_df["transcript"].map(df_vep["am_pathogenicity"])
 
-        if "bayesdel" in plugins:
-            df_variants["BayesDel"] = df_variants["transcript"].map(df_vep["BayesDel"]) 
+            if "bayesdel" in plugins and "BayesDel" in df_vep.columns:
+                vv_df["BayesDel"] = vv_df["transcript"].map(df_vep["BayesDel"]) 
 
-        if "splice_ai" in plugins:
-            df_variants["Splice_AI_SNV"] = df_variants["transcript"].map(df_vep["Splice_AI_SNV"])
-            df_variants["Splice_AI_INDEL"] = df_variants["transcript"].map(df_vep["Splice_AI_INDEL"])
-        
-        if "maxentscan" in plugins:
-            df_variants["MaxEntScan"] = df_variants["transcript"].map(df_vep["MaxEntScan"])
+            if "spliceai" in plugins and "SpliceAI_pred" in df_vep.columns:
+                
+                splice_ai_parser(df_vep)
+                vv_df["Splice_AI_DS_acceptor_gain"] = vv_df["transcript"].map(df_vep["Splice_AI_DS_acceptor_gain"])
+                vv_df["Splice_AI_DS_acceptor_loss"] = vv_df["transcript"].map(df_vep["Splice_AI_DS_acceptor_loss"])
+                vv_df["Splice_AI_DS_donor_gain"] = vv_df["transcript"].map(df_vep["Splice_AI_DS_donor_gain"])
+                vv_df["Splice_AI_DS_donor_loss"] = vv_df["transcript"].map(df_vep["Splice_AI_DS_donor_loss"])
+                vv_df["Splice_AI_DP_acceptor_gain"] = vv_df["transcript"].map(df_vep["Splice_AI_DP_acceptor_gain"])
+                vv_df["Splice_AI_DP_acceptor_loss"] = vv_df["transcript"].map(df_vep["Splice_AI_DP_acceptor_loss"])
+                vv_df["Splice_AI_DP_donor_gain"] = vv_df["transcript"].map(df_vep["Splice_AI_DP_donor_gain"])
+                vv_df["Splice_AI_DP_donor_loss"] = vv_df["transcript"].map(df_vep["Splice_AI_DP_donor_loss"])
+                
+            
+            if "maxentscan" in plugins and "MaxEntScan_alt" in df_vep.columns and "MaxEntScan_ref" in df_vep.columns:
+                vv_df["MaxEntScan_alt"] = vv_df["transcript"].map(df_vep["MaxEntScan_alt"])
+                vv_df["MaxEntScan_ref"] = vv_df["transcript"].map(df_vep["MaxEntScan_ref"])
 
-        if "dbsc_snv" in plugins:
-            df_variants["DBSC_SNV"] = df_variants["transcript"].map(df_vep["DBSC_SNV"])
+            if "dbsc_snv" in plugins and "ada_score" in df_vep.columns and "rf_score" in df_vep.columns:
+                vv_df["DBSC_SNV_ada_score"] = vv_df["transcript"].map(df_vep["ada_score"])
+                vv_df["DBSC_SNV_rf_score"] = vv_df["transcript"].map(df_vep["rf_score"])
 
     except Exception as e:
         logging.error(f"Failed to load VEP output: {e}")
         return
 
-    
     try:
-        df_variants.to_csv(output, index=False)
+        vv_df.to_csv(output, index=False)
         logging.info(f"Annotated CSV saved to {output}")
         
     except Exception as e:
         logging.error(f"Failed to save annotated CSV: {e}")
+
+
+
+def splice_ai_parser(vep_df):
+    
+    cols = [
+    "SYMBOL",
+    "Splice_AI_DS_acceptor_gain",
+    "Splice_AI_DS_acceptor_loss",
+    "Splice_AI_DS_donor_gain",
+    "Splice_AI_DS_donor_loss",
+    "Splice_AI_DP_acceptor_gain",
+    "Splice_AI_DP_acceptor_loss",
+    "Splice_AI_DP_donor_gain",
+    "Splice_AI_DP_donor_loss"
+    ]
+
+    if "SpliceAI_pred" in vep_df.columns:
+        try:
+
+            logging.info("Splitting SpliceAI_pred into separate columns")
+            vep_df[cols] = vep_df["SpliceAI_pred"].str.split(r"\|", expand=True)
+            logging.info(f"Successfully split column. Sample:\n{vep_df[cols].head()}")
+        
+        except:
+            logging.warning("SpliceAI_pred column not found in dataframe")
+        
+    return vep_df
+
+    print(vep_df)
 
 if __name__ =="__main__":
 
@@ -180,8 +221,7 @@ if __name__ =="__main__":
     HGVS_list = ['NM_001009944.2:c.965C>T', 'NM_001009944.2:c.290A>G', 'NM_001009944.2:c.301A>G', 'NC_000016.10:g.2114537G>A']
     plugins = ["revel", "alphamissense", "bayesdel"]
     #create the dataframe 
-    genomic_df = hgvs_to_vcf(HGVS_list)
-    
+    genomic_df = hgvs_vv(HGVS_list)
     result = csv_annotation(vep_file, genomic_df, plugins, "tmp_dir/testfile.csv")
     
 

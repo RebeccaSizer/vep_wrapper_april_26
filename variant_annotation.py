@@ -7,9 +7,10 @@ import os
 import logging
 import re
 import argparse 
+import shutil
 
-from modules.parser import csv_to_variants
-from modules.utils.transcript_to_genomic import hgvs_to_vcf, genomic_to_vcf
+from modules.parser import csv_to_variants, csv_annotation
+from modules.transcript_to_genomic import hgvs_vv, genomic_to_vcf
 from modules.vep_wrapper import vep_wrapper
 
 
@@ -22,38 +23,88 @@ logging.basicConfig(
     ]
 )
 
-def run_vep_pipeline(input, no_parser, plugins, output):
+def run_vep_pipeline(input_file,
+                     output_file_path,
+                     plugins,
+                     no_parser,
+                     keep_tmp):
     """
     Full pipeline: CSV -> transcript HGVS -> genomic HGVS -> VCF -> VEP annotation -> CSV + annotation
     """
     # Step 0: extract transcript-level HGVS from CSV
-    transcript_list = csv_to_variants(csv_file_path)
-    logging.info(f"Transcript-level HGVS extracted to {transcript_list}")
+    if no_parser:
+        transcript_list = input_file
+    
+    else:
+        transcript_list = csv_to_variants(input_file)
+        logging.info(f"Transcript-level HGVS extracted to {transcript_list}")
 
-    # Step 1: convert transcript HGVS -> genomic HGVS
-    vv_hgvs_output = hgvs_to_vcf(transcript_list)
-    logging.info(f"Genomic variants written to {vv_hgvs_output}")
+    # Step 1: Create dataframe with genomic coordinates, transcript, gene symbol etc using variant validator
+    vv_hgvs_df_output = hgvs_vv(transcript_list)
+    logging.info(f"Variant information written to dataframe")
 
-    vcf_file = genomic_to_vcf(vv_hgvs_output)
+    vcf_file = genomic_to_vcf(vv_hgvs_df_output)
     logging.info(f"VCF written to {vcf_file}")
 
     # Step 3: run VEP
-    result, vep_file_path = vep_wrapper(vcf_file, plugins)
+    vep_file_path = vep_wrapper(vcf_file, plugins)
     logging.info(f"vep command ran for {vcf_file}")
     
     #Step 4: annotate the CSV file 
-    csv_annotated_output = csv_annotation(vep_file_path, csv_file_path)
-    logging.info(f"Annotating Original CSV {csv_file_path}")
-    
+    csv_annotated_output = csv_annotation(vep_file_path, vv_hgvs_df_output, plugins, output_file_path)
+    logging.info(f"Annotated CSV saved at location: {output_file_path}") 
+
+    #Step 5: Delete tmp_dir unless stated otherwise
+    if not keep_tmp:
+        shutil.rmtree("tmp_dir")
+
     return csv_annotated_output
 
-if __name__=="__main__":
-    cvs_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv.csv"
-    
+def main():
+
     parser = argparse.ArgumentParser(prog="variant_annotation.py")
-    parser.add_argument("-i", "--input", type=str, help="input.csv")
-    parser.add_argument("-np", "--no_parser", type=bool, help="Parser not required if HGVS variants already in list")
-    parser.add_argument("-p", "--plugins", nargs="+", type=str help="List of plugins for VEP. Available options include: revel, bayesdel, spliceai, maxentscan, dbsc_snv")
-    parser.add_argument("-o", "--output", type=str, help="list of sample IDs from SampleSheet that you wish to REMOVE from processing", required=False)
+
+    parser.add_argument(
+        "-i", "--input",
+        type=str,
+        required=True,
+        help="Input CSV or list of HGVS variants"
+    )
+
+    parser.add_argument(
+        "-np", "--no_parser",
+        action="store_true",
+        help="Skip CSV parser if HGVS variants already provided"
+    )
+
+    parser.add_argument(
+        "-p", "--plugins",
+        nargs="+",
+        type=str,
+        help="VEP plugins (revel, bayesdel, spliceai, maxentscan, dbsc_snv)"
+    )
+
+    parser.add_argument(
+        "-o", "--output",
+        type=str,
+        help="Output annotated CSV file"
+    )
+
+    parser.add_argument(
+        "-kt", "--keep_tmp",
+        action="store_true",
+        help="Keep temporary directory"
+    )
 
     args = parser.parse_args()
+
+    run_vep_pipeline(
+        input_file=args.input,
+        output_file_path=args.output,
+        plugins=args.plugins,
+        no_parser=args.no_parser,
+        keep_tmp=args.keep_tmp
+    )
+
+if __name__ == "__main__":
+    main()

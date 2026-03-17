@@ -16,7 +16,7 @@ logging.basicConfig(
     ]
 )
 
-def hgvs_to_vcf(variants: list):
+def hgvs_vv(variants: list):
 
     """
     Convert an HGVS variant to VCF fields using the VariantValidator API.
@@ -81,7 +81,7 @@ def hgvs_to_vcf(variants: list):
     for var in variants:
 
         #generate the URL for variant validator requests
-        url = f"{base_url_vv}{var}/mane?content-type=application%2Fjson"
+        url = f"{base_url_vv}{var}/refseq_select?content-type=application%2Fjson"
         logging.info(f"Querying VariantValidator for {var}. Requested URL: {url}")
             
         try:
@@ -101,14 +101,13 @@ def hgvs_to_vcf(variants: list):
             
             else:
                 logging.error(f"{var} - Failed after 3 retry attempts")
-                current_row = {"transcript" : var, "genomic_location": "ERROR"}
-                df = pd.concat([df, pd.DataFrame([current_row])], ignore_index=True)
+                logging.error(f"{var} - NOT ANNOTATED")
                 continue
 
         except requests.exceptions.RequestException as e:
             logging.error(f"Request failed for {var}: {e}")
-            current_row = {"transcript" : var, "genomic_location": "ERROR"}
-            df = pd.concat([df, pd.DataFrame([current_row])], ignore_index=True)
+            logging.error(f"{var} - NOT ANNOTATED")
+            
             continue
                     
         logging.debug(f"{var} - Parsing JSON response")
@@ -121,15 +120,10 @@ def hgvs_to_vcf(variants: list):
 
             variant_key = list(data.keys())[0]
             gene_symbol = data[variant_key]["gene_symbol"]
-            print(gene_symbol)
             chrom = data[variant_key]["primary_assembly_loci"][assembly_build]["vcf"]["chr"]
-            print(chrom)
             pos = data[variant_key]["primary_assembly_loci"][assembly_build]["vcf"]["pos"]
-            print(pos)
             ref = data[variant_key]["primary_assembly_loci"][assembly_build]["vcf"]["ref"]
-            print(ref)
             alt = data[variant_key]["primary_assembly_loci"][assembly_build]["vcf"]["alt"]
-            print(alt)
 
             if var.startswith("NM"):
                 transcript = var
@@ -145,7 +139,6 @@ def hgvs_to_vcf(variants: list):
         except Exception as e:
             logging.error(f"{var} - Failed to extract genomic variant: {e}")
         
-    print(df)
     return df
             
 def genomic_to_vcf(variants):
@@ -197,17 +190,21 @@ def genomic_to_vcf(variants):
 
     record = []
 
+    print(variants.head())
+    print(variants.columns)
+    print(f"Number of variants: {len(variants)}")
+
     for index, row in variants.iterrows():
 
         transcript = row["transcript"]
         pos = row["pos"]
-        chrom = row["chr"]
+        chrom = row["chrom"]
         ref = row["ref"]
         alt = row["alt"]
                     
         logging.info(f"Starting processing of {index} : {row} into vcf")
     
-        record.append((transcript, chrom, pos, alt, ref))
+        record.append((transcript, chrom, pos, ref, alt))
 
     # Step 2: sort the VCF (after writing all variants)
     record.sort(key=lambda x: (int(x[1]), x[2]))

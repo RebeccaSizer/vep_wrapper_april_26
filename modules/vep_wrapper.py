@@ -25,13 +25,13 @@ def vep_wrapper(input_path, plugins):
     logging.info(f"Resolved directory: {path_to_file}")
     logging.info(f"VCF file name: {vcf_file_name}")
 
-    vep_file_annotated = vcf_file_name.replace("_minimal_vcf.vcf", "_vep_output_annotated.tsv")
-    vep_file_unannotated = vcf_file_name.replace("_minimal_vcf.vcf", "_vep_output_unannotated.tsv")
+    vep_file_annotated = vcf_file_name.replace(".vcf", "_vep_output_annotated.tsv")
+    vep_file_unannotated = vcf_file_name.replace(".vcf", "_vep_output_unannotated.tsv")
 
     vep_file_path_annotated = os.path.join(path_to_file, vep_file_annotated)
     vep_file_path_unannotated = os.path.join(path_to_file, vep_file_unannotated)
 
-    logging.info(f"Annotated output file: {vep_file_path}")
+    logging.info(f"Annotated output file: {vep_file_annotated}")
     logging.info(f"Unannotated output file: {vep_file_unannotated}")
 
     try:
@@ -73,28 +73,32 @@ def vep_wrapper(input_path, plugins):
             if "alphamissense" in plugins:
                 docker_command.append("--plugin")
                 docker_command.append(f"AlphaMissense,file=/vep/{settings.ALPHA_MISSENSE}")
+                logging.info(f"Running alphamissense")
 
             if "revel" in plugins:
                 docker_command.append("--plugin")
                 docker_command.append(f"REVEL,file=/vep/{settings.REVEL},no_match=1")
+                logging.info(f"Adding to docker command: revel")
                 
             if "bayesdel" in plugins:
                 docker_command.append("--plugin")
                 docker_command.append(f"BayesDel,file=/vep/{settings.BAYESDEL}")
+                logging.info(f"Adding to docker command: bayesdel")
                 
             if "spliceai" in plugins:
                 docker_command.append("--plugin")
-                docker_command.append(f"SpliceAI,snv=/vep/{settings.SPLICE_AI_SNV}")
-                docker_command.append("--plugin")
-                docker_command.append(f"SpliceAI,file=/vep/{settings.SPLICE_AI_INDEL}")
+                docker_command.append(f"SpliceAI,snv=/vep/{settings.SPLICE_AI_SNV},indel=/vep/{settings.SPLICE_AI_INDEL}")
+                logging.info(f"Adding to docker command: spliceai")
 
             if "maxentscan" in plugins:
                 docker_command.append("--plugin")
                 docker_command.append(f"MaxEntScan,/vep/{settings.MAXENTSCAN}")
+                logging.info(f"Adding to docker command: maxentscan")
 
             if "dbsc_snv" in plugins:
                 docker_command.append("--plugin")
                 docker_command.append(f"dbscSNV,/vep/{settings.DBSC_SNV}")
+                logging.info(f"Adding to docker command: dbsc_snv")
 
             logging.info("Docker command successfully built")
 
@@ -143,7 +147,7 @@ def vep_wrapper(input_path, plugins):
         logging.exception("Error occurred while running VEP subprocess")
         raise
 
-    return result, vep_file_path
+    return vep_file_path_annotated
 
 if __name__ == "__main__":
     #results = vep_wrapper("/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_minimal_vcf.vcf", 
