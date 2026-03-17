@@ -124,63 +124,101 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
     logging.info(f"Loading VEP output from {vep_output_path}")
     
     try:
-        # read VEP file
+        # Load VEP file
         vep_file_path = vep_parser(vep_output_path)
         df_vep = pd.read_csv(vep_file_path, sep="\t")
 
-        #set the look up column to the HGVSc column and filter out variants
-        df_vep = df_vep[df_vep["CANONICAL"] == "YES"]
-        df_vep = df_vep.drop_duplicates(subset="HGVSc")
-        df_vep = df_vep.set_index("HGVSc")
         logging.info(f"VEP output loaded. Shape: {df_vep.shape}")
 
-        # map annotations
-        plugins = plugins or []
-        print(plugins)
-        print(df_vep.columns)
 
-        if plugins:
-            if "revel" in plugins and "REVEL" in df_vep.columns:
-                vv_df["REVEL"] = vv_df["transcript"].map(df_vep["REVEL"])
+        # Remove transcript version from vv_df
+        vv_df["transcript_clean"] = vv_df["transcript"].str.replace(r"\.\d+:", ":", regex=True)
+
+        # Clean VEP dataframe
+        #df_vep = df_vep[df_vep["CANONICAL"] == "YES"]
+
+        # remove transcript version from vep output
+        df_vep["HGVSc_clean"] = df_vep["HGVSc"].str.replace(r"\.\d+:", ":", regex=True)
+        df_vep = df_vep.drop_duplicates(subset="HGVSc_clean")
+
+
+        if "spliceai" in plugins and "SpliceAI_pred" in df_vep.columns:
+            df_vep = splice_ai_parser(df_vep)
+
+        cols_to_merge = ["HGVSc_clean"]
+
+        if "revel" in plugins:
+            if "REVEL" in df_vep.columns:
+                cols_to_merge.append("REVEL")
             else:
-                logging.warning("REVEL column not found in VEP output")
-            
-            if "alphamissense" in plugins and "am_class" in df_vep.columns and "am_pathogenicity" in df_vep.columns:
-                vv_df["AlphaMissense_class"] = vv_df["transcript"].map(df_vep["am_class"])
-                vv_df["AlphaMissense_pathogenicity"] = vv_df["transcript"].map(df_vep["am_pathogenicity"])
+                logging.warning("REVEL column not found")
 
-            if "bayesdel" in plugins and "BayesDel" in df_vep.columns:
-                vv_df["BayesDel"] = vv_df["transcript"].map(df_vep["BayesDel"]) 
+        if "alphamissense" in plugins:
+            if {"am_class", "am_pathogenicity"}.issubset(df_vep.columns):
+                cols_to_merge += ["am_class", "am_pathogenicity"]
+            else:
+                logging.warning("alphamissense column not found")
 
-            if "spliceai" in plugins and "SpliceAI_pred" in df_vep.columns:
-                
-                splice_ai_parser(df_vep)
-                vv_df["Splice_AI_DS_acceptor_gain"] = vv_df["transcript"].map(df_vep["Splice_AI_DS_acceptor_gain"])
-                vv_df["Splice_AI_DS_acceptor_loss"] = vv_df["transcript"].map(df_vep["Splice_AI_DS_acceptor_loss"])
-                vv_df["Splice_AI_DS_donor_gain"] = vv_df["transcript"].map(df_vep["Splice_AI_DS_donor_gain"])
-                vv_df["Splice_AI_DS_donor_loss"] = vv_df["transcript"].map(df_vep["Splice_AI_DS_donor_loss"])
-                vv_df["Splice_AI_DP_acceptor_gain"] = vv_df["transcript"].map(df_vep["Splice_AI_DP_acceptor_gain"])
-                vv_df["Splice_AI_DP_acceptor_loss"] = vv_df["transcript"].map(df_vep["Splice_AI_DP_acceptor_loss"])
-                vv_df["Splice_AI_DP_donor_gain"] = vv_df["transcript"].map(df_vep["Splice_AI_DP_donor_gain"])
-                vv_df["Splice_AI_DP_donor_loss"] = vv_df["transcript"].map(df_vep["Splice_AI_DP_donor_loss"])
-                
-            
-            if "maxentscan" in plugins and "MaxEntScan_alt" in df_vep.columns and "MaxEntScan_ref" in df_vep.columns:
-                vv_df["MaxEntScan_alt"] = vv_df["transcript"].map(df_vep["MaxEntScan_alt"])
-                vv_df["MaxEntScan_ref"] = vv_df["transcript"].map(df_vep["MaxEntScan_ref"])
+        if "bayesdel" in plugins:
+            if "BayesDel" in df_vep.columns:
+                cols_to_merge.append("BayesDel")
+            else:
+                logging.warning("BayesDel column not found")
 
-            if "dbsc_snv" in plugins and "ada_score" in df_vep.columns and "rf_score" in df_vep.columns:
-                vv_df["DBSC_SNV_ada_score"] = vv_df["transcript"].map(df_vep["ada_score"])
-                vv_df["DBSC_SNV_rf_score"] = vv_df["transcript"].map(df_vep["rf_score"])
+        if "spliceai" in plugins:
+            if {"Splice_AI_DS_acceptor_gain",
+                "Splice_AI_DS_acceptor_loss",
+                "Splice_AI_DS_donor_gain",
+                "Splice_AI_DS_donor_loss",
+                "Splice_AI_DP_acceptor_gain",
+                "Splice_AI_DP_acceptor_loss",
+                "Splice_AI_DP_donor_gain",
+                "Splice_AI_DP_donor_loss"}.issubset(df_vep.columns):
+
+                splice_cols = [
+                    "Splice_AI_DS_acceptor_gain",
+                    "Splice_AI_DS_acceptor_loss",
+                    "Splice_AI_DS_donor_gain",
+                    "Splice_AI_DS_donor_loss",
+                    "Splice_AI_DP_acceptor_gain",
+                    "Splice_AI_DP_acceptor_loss",
+                    "Splice_AI_DP_donor_gain",
+                    "Splice_AI_DP_donor_loss"
+                ]
+                cols_to_merge += [c for c in splice_cols if c in df_vep.columns]
+            else:
+                logging.warning("SpliceAI column not found")
+
+
+        if "maxentscan" in plugins:
+            if {"MaxEntScan_alt", "MaxEntScan_ref"}.issubset(df_vep.columns):
+                cols_to_merge += ["MaxEntScan_alt", "MaxEntScan_ref"] 
+            else:
+                    logging.warning("MaxEntScan column not found")
+
+        if "dbsc_snv" in plugins:
+            if {"ada_score", "rf_score"}.issubset(df_vep.columns):
+                cols_to_merge += ["ada_score", "rf_score"]
+            else:
+                logging.warning("dbsc_snv column not found")
+
+        vv_df = vv_df.merge(
+            df_vep[cols_to_merge],
+            left_on="transcript_clean",
+            right_on="HGVSc_clean",
+            how="left"
+        )
+
+        logging.info("Annotation merge complete")
 
     except Exception as e:
-        logging.error(f"Failed to load VEP output: {e}")
+        logging.error(f"Failed to process VEP output: {e}")
         return
 
     try:
         vv_df.to_csv(output, index=False)
         logging.info(f"Annotated CSV saved to {output}")
-        
+
     except Exception as e:
         logging.error(f"Failed to save annotated CSV: {e}")
 
@@ -211,8 +249,6 @@ def splice_ai_parser(vep_df):
             logging.warning("SpliceAI_pred column not found in dataframe")
         
     return vep_df
-
-    print(vep_df)
 
 if __name__ =="__main__":
 
