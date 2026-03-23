@@ -76,9 +76,11 @@ def csv_to_variants(file_path):
             for x in type_of_var:
                 if x in change:
                     hgvs_fixed = change
+                    print(hgvs_fixed)
+                    break
 
-            else:
-                hgvs_fixed = change.replace("_", ">")
+                else:
+                    hgvs_fixed = change.replace("_", ">")
 
             variant = transcript + ":" + hgvs_fixed
             variants.append(variant)
@@ -101,21 +103,30 @@ def vep_parser(vep_file_path):
 
     output_file = vep_file_path.split("/")[-1]
     lines = []
-
-    with open(vep_file_path, "r") as vep_file:
-        
-        for line in vep_file:
-            # Skip metadata lines starting with ##
-            if not line.startswith("##"):
-                lines.append(line)
+    try:
+        with open(vep_file_path, "r") as vep_file:
             
-            # Overwrite original file
-    with open(vep_file_path, "w") as f:
-        f.writelines(lines)
+            for line in vep_file:
+                # Skip metadata lines starting with ##
+                if not line.startswith("##"):
+                    lines.append(line)
+                
+        if not lines:
+            raise ValueError(f"No valid lines found in {vep_file_path} after removing metadata.")
+                
+                # Overwrite original file
+        with open(vep_file_path, "w") as f:
+            f.writelines(lines)
 
-    print(f"Cleaned VEP file with only headers saved to {output_file}")
+        print(f"Cleaned VEP file with only headers saved to {output_file}")
 
-    return vep_file_path
+        return vep_file_path
+
+    except Exception as e:
+        logging.error(f"Error processing file {vep_file_path}: {e}")
+        raise
+        
+
 
 def csv_annotation(vep_output_path, vv_df, plugins, output):
     """Parse VEP tab-delimited output and extract REVEL, BayesDel, and AlphaMissense scores."""
@@ -252,13 +263,15 @@ def splice_ai_parser(vep_df):
 
 if __name__ =="__main__":
 
-    file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv.csv"
+    file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/test_file.csv"
     vep_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_vep_output_annotated.tsv"
     HGVS_list = ['NM_001009944.2:c.965C>T', 'NM_001009944.2:c.290A>G', 'NM_001009944.2:c.301A>G', 'NC_000016.10:g.2114537G>A']
     plugins = ["revel", "alphamissense", "bayesdel"]
-    #create the dataframe 
-    genomic_df = hgvs_vv(HGVS_list)
-    result = csv_annotation(vep_file, genomic_df, plugins, "tmp_dir/testfile.csv")
+    #create the dataframe
+    result = csv_to_variants(file)
+    print(result) 
+    #genomic_df = hgvs_vv(HGVS_list)
+    #result = csv_annotation(vep_file, genomic_df, plugins, "tmp_dir/testfile.csv")
     
 
 

@@ -102,15 +102,15 @@ def vep_wrapper(input_path, plugins):
 
             logging.info("Docker command successfully built")
 
-        elif "37" in genome_build:
+        elif "37" in settings.ASSEMBLY:
 
             logging.error("GRCh37 not currently supported. If you want to run GRCh37, please download the necessary plugins and change the settings.py file")
-            return
+            return None
 
         else:
 
-            logging.error(f"Invalid genome build provided: {genome_build}")
-            return
+            logging.error(f"Invalid genome build provided: {settings.ASSEMBLY}")
+            return None
 
     except Exception as e:
 
@@ -152,6 +152,6 @@ def vep_wrapper(input_path, plugins):
 if __name__ == "__main__":
     #results = vep_wrapper("/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_minimal_vcf.vcf", 
                             #"GRCh38")
-    
-    results_test, file_path = vep_wrapper("/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_minimal_vcf.vcf", 
-                            "GRCh38")
+    plugins = []
+    file_path = vep_wrapper("/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_minimal_vcf.vcf", 
+                            plugins)
