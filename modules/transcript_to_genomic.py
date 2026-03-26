@@ -1,3 +1,49 @@
+"""
+HGVS transcript-to-genomic conversion and VCF generation.
+
+This module provides functionality to convert HGVS variants from
+transcript-level notation (e.g. NM_XXXX:c.X>X) to genomic coordinates
+using the VariantValidator REST API, and to subsequently format the
+results into Variant Call Format (VCF) for downstream analysis.
+
+The workflow consists of two main steps:
+    1. hgvs_vv:
+        Queries the VariantValidator API to normalise HGVS variants and
+        retrieve genomic coordinates, including chromosome, position,
+        reference allele, and alternate allele.
+
+    2. genomic_to_vcf:
+        Converts the resulting dataframe of genomic variants into a
+        properly formatted VCF file, including sorting and header generation.
+
+Key Features
+------------
+- Supports both transcript-level (NM_*) and genomic-level (NC_*) HGVS inputs
+- Handles API retries and rate-limiting
+- Produces VCF output compatible with tools such as Ensembl VEP
+- Logs processing steps and errors for traceability
+
+Notes
+-----
+- Requires an active internet connection to query the VariantValidator API
+- Output coordinates correspond to the genome assembly specified in settings
+- Variants that fail API validation are skipped but logged
+
+Dependencies
+------------
+- pandas
+- requests
+- regex
+- tempfile
+- logging
+- time
+- os
+
+"""
+
+############################################
+# import packages needed to run the script #
+############################################
 import requests
 import re
 import time
@@ -5,17 +51,24 @@ import logging
 import os
 import tempfile
 import pandas as pd
+
 from modules import settings
 
+###################################################
+# set up the logging configuration to track files #
+###################################################
 logging.basicConfig(
-    level=logging.DEBUG,  # Change to DEBUG for more detail
+    level=logging.DEBUG, 
     format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[
         logging.FileHandler("variant_conversion.log"),
-        logging.StreamHandler()  # prints to console as well
+        logging.StreamHandler()
     ]
 )
 
+############################################################################
+# Call VariantValidator to get VCF info for transcript or genomic variants #
+############################################################################
 def hgvs_vv(variants: list):
 
     """
@@ -49,15 +102,6 @@ def hgvs_vv(variants: list):
         - ref (str): Reference allele
         - alt (str): Alternate allele
 
-    Raises
-    ------
-    requests.exceptions.RequestException
-        If the API request to VariantValidator fails.
-
-    ValueError
-        If the API response does not contain the expected genomic 
-        variant information.
-
     Notes
     -----
     - The function relies on the VariantValidator REST API for HGVS 
@@ -77,13 +121,14 @@ def hgvs_vv(variants: list):
     assembly_build = settings.ASSEMBLY.lower()
     
     base_url_vv = f"https://rest.variantvalidator.org/VariantValidator/variantvalidator/{assembly_build}/"
-
+    
     for var in variants:
 
         #generate the URL for variant validator requests
         url = f"{base_url_vv}{var}/refseq_select?content-type=application%2Fjson"
         logging.info(f"Querying VariantValidator for {var}. Requested URL: {url}")
-            
+        
+        #request URL - have multiple attempts as VV limits attempts per minute
         try:
             for attempt in range(1,4):
                             
@@ -99,6 +144,7 @@ def hgvs_vv(variants: list):
                 r.raise_for_status()
                 break
             
+            #log any errors for variants that are not annotated after 3 attempts.
             else:
                 logging.error(f"{var} - Failed after 3 retry attempts")
                 logging.error(f"{var} - NOT ANNOTATED")
@@ -115,7 +161,7 @@ def hgvs_vv(variants: list):
         logging.info(f"{var} - Successfully retrieved API response")
 
         
-        # Extract genomic variant
+        # Extract information from the returned dictionary 
         try:
 
             variant_key = list(data.keys())[0]
@@ -128,19 +174,24 @@ def hgvs_vv(variants: list):
             if var.startswith("NM"):
                 transcript = var
                 genomic = data[variant_key]["primary_assembly_loci"][assembly_build]["hgvs_genomic_description"]
-                
+            
             elif var.startswith('NC'):
                 transcript = list(data.keys())[0]
                 genomic = var
-
+            
+            #add variant to dataframe
             current_row = {"gene_symbol": gene_symbol, "transcript" : transcript, "genomic_location": genomic, "chrom": chrom, "pos": pos, "ref": ref, "alt": alt}
             df = pd.concat([df, pd.DataFrame([current_row])], ignore_index=True)
         
         except Exception as e:
             logging.error(f"{var} - Failed to extract genomic variant: {e}")
-        
+    
+    #return the dataframe
     return df
-            
+
+######################################################################
+# Take dataframe VaraintValidator response and creates a minimal fcv #
+######################################################################
 def genomic_to_vcf(variants):
     """
     Convert genomic HGVS variants to VCF format.
@@ -155,6 +206,8 @@ def genomic_to_vcf(variants):
     writes a properly formatted VCF file including required columns:
 
         CHROM  POS  ID  REF  ALT  QUAL  FILTER  INFO
+    
+    The sorts the variants into order by genomic location.
 
     Parameters
     ----------
@@ -163,16 +216,14 @@ def genomic_to_vcf(variants):
 
     Returns
     -------
-    None
-        A VCF-formatted file is written to disk in a temp folder. The function does not 
-        return any value.
+    tmp_file_loc: file path
+        A VCF-formatted file is written to disk in a temp folder. 
+        The function returns the path to that file.
 
     Notes
     -----
     - SNPs Insertions, deletions, duplications, and complex variants 
       are handled.
-    - Chromosome accession numbers (e.g. NC_000013.11) must correspond 
-      to the appropriate reference genome assembly.
     - Output is intended for compatibility with tools such as VEP.
     """
     # Current working directory
@@ -184,16 +235,13 @@ def genomic_to_vcf(variants):
     # Create the directory if it doesn't exist
     os.makedirs(tmp_dir, exist_ok=True)
 
-    print(f"Temporary directory created at: {tmp_dir}")
+    logging.info(f"Temporary directory created at: {tmp_dir}")
 
     tmp_file_loc = os.path.join(tmp_dir, "sorted_vcf.vcf")
 
     record = []
 
-    print(variants.head())
-    print(variants.columns)
-    print(f"Number of variants: {len(variants)}")
-
+    #loop through the variants in the dataframe
     for index, row in variants.iterrows():
 
         transcript = row["transcript"]
@@ -204,9 +252,10 @@ def genomic_to_vcf(variants):
                     
         logging.info(f"Starting processing of {index} : {row} into vcf")
     
+        #append the record list with the variant details needed for the vcf
         record.append((transcript, chrom, pos, ref, alt))
 
-    # Step 2: sort the VCF (after writing all variants)
+    # Sort the VCF (after writing all variants)
     record.sort(key=lambda x: (int(x[1]), x[2]))
             
     try:
@@ -224,15 +273,19 @@ def genomic_to_vcf(variants):
     except Exception as e:
         logging.error(f"Error processing {transcript}: {e}")
 
-    # Read back the variants
+    # Return the path to the vcf file
     return tmp_file_loc
 
+
+###############
+# For testing #
+###############
 if __name__=="__main__":
     
-    HGVS_list = ['NM_001009944.2:c.965C>T', 'NM_001009944.2:c.290A>G', 'NM_001009944.2:c.301A>G', 'NC_000016.10:g.2114537G>A']
+    HGVS_list = ['NM_001009944.2:c.965C>T']
 
     genomic_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_genomic_variants.txt"
     
-    genomic_df = hgvs_to_vcf(HGVS_list) 
+    genomic_df = hgvs_vv(HGVS_list) 
     genomic_to_vcf(genomic_df)
 

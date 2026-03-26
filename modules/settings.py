@@ -1,7 +1,11 @@
-# DOCKER CONTAINERS
+#####################
+# DOCKER CONTAINERS #
+#####################
 VEP_CONTAINER = "swglh/ensembl-vep:86"
 
-# VEP RESOURCES - relative to VEP_BASE
+########################################
+# VEP RESOURCES - relative to VEP_BASE #
+########################################
 VEP_BASE = "/data/resources/vep/"
 ASSEMBLY = "GRCh38"
 CACHE_VERSION = "111"
@@ -14,11 +18,15 @@ MAXENTSCAN = "resources/maxentscan/fordownload"
 DBSC_SNV = "resources/dbscsnv/dbscSNV1.1_GRCh38.txt.gz"
 DUMMY_VCF = "dummy.vcf"
 
-# GENOME REFERENCES
+#####################
+# GENOME REFERENCES #
+#####################
 REFERENCE_GRCH38_PATH = "/data/resources/GRCh38_masked_v2_decoy_excludes_GPRIN2_DUSP22_FANCD2/"
 REFERENCE_GRCH38 = "GRCh38_masked_v2_decoy_excludes_GPRIN2_DUSP22_FANCD2.fa"
 
-#PATH TO CSV FILE BEING ANNOTATED
+####################################
+# PATH TO CSV FILE BEING ANNOTATED #
+####################################
 PATH_TO_FILE = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv.csv"
 
 

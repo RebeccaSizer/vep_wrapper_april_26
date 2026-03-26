@@ -1,0 +1,35 @@
+stages:
+  - setup
+  - test
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+cache:
+  key: ${CI_COMMIT_REF_SLUG}
+  paths:
+    - .cache/pip
+    - venv/
+
+setup-environment:
+  stage: setup
+  script:
+    - echo "Setting up Python environment for $GITLAB_USER_LOGIN"
+    - python3 --version
+    - python3 -m venv venv
+    - source venv/bin/activate
+    - pip install --upgrade pip
+    - pip install --cache-dir $PIP_CACHE_DIR -r requirements.txt
+  artifacts:
+    paths:
+      - venv/
+    expire_in: 1 hour
+
+run-tests:
+  stage: test
+  script:
+    - source venv/bin/activate
+    - echo "Running pytest with coverage"
+    - pytest --cov=modules --cov-report=term-missing
+  dependencies:
+    - setup-environment

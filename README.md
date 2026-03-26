@@ -1,37 +1,6 @@
 # vep_wrapper
 
 
-
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://gitlab.com/RebeccaSizer/vep_wrapper.git
-git branch -M main
-git push -uf origin main
-```
-
-## Integrate with your tools
-
-* [Set up project integrations](https://gitlab.com/RebeccaSizer/vep_wrapper/-/settings/integrations)
-
-## Collaborate with your team
-
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
 ## Test and Deploy
 
 Use the built-in continuous integration in GitLab.
@@ -52,42 +21,172 @@ When you're ready to make this README your own, just edit this file and use the 
 
 Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
 
-## Name
-Choose a self-explaining name for your project.
+## VEP Wrapper
+A Python-based pipeline for converting HGVS variants to genomic coordinates, generating VCF files, and annotating variants using Ensembl’s Variant Effect Predictor (VEP).
 
 ## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+This project provides an end-to-end workflow for variant annotation:
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+### HGVS → Genomic conversion (optional)
+Uses the VariantValidator API to convert transcript-level HGVS variants (e.g. NM_...:c.) into genomic coordinates. 
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+### Genomic → VCF
+Formats variants into a valid VCF file.
+
+### VEP Annotation
+Runs Ensembl VEP in a Docker container to annotate variants with functional and predictive scores.
+
+### Post-processing
+Parses VEP output and merges annotations into a structured dataframe.
+
+## Features
+- Supports transcript (NM_*) and genomic (NC_*) HGVS variants
+- Automated VCF generation
+- Docker-based VEP execution for reproducibility
+- Plugin support:
+    - REVEL
+    - AlphaMissense
+    - BayesDel
+    - SpliceAI
+    - MaxEntScan
+    - dbscSNV
+- Robust logging and error handling
+- Modular design for testing and extension
+
+## Project Structure
+
+vep_wrapper/
+│
+├── modules/
+│   ├── settings.py            # Configuration (paths, assembly, plugins)
+│   ├── parser.py              # CSV parsing + annotation logic
+│   ├── transcript_to_genomic.py  # HGVS → genomic + VCF
+│   └── vep_wrapper.py         # VEP execution
+│
+├── tests/
+│   └── test_unit/             # Pytest unit tests
+│
+├── data/                      # Example input/output files
+├── tmp_dir/                   # Temporary VCF output     
+├── variant_annotation.py      # Main script running all steps.        
+└── README.md
 
 ## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+### Clone the Repository
+
+    ```bash
+    git clone https://gitlab.com/RebeccaSizer/vep_wrapper
+    cd vep_wrapper
+    ```
+
+### Create Environment
+    ```bash
+    python3 -m venv venv
+    source venv/bin/activate
+    ```
+
+### Install dependencies
+    ```bash
+    pip install requirements.txt
+    ```
+
+### Ensure Docker is installed
+    ```bash
+    docker --version
+    ```
 
 ## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+The pipeline is executed via the main script:
+
+```bash
+python variant_annotation.py [OPTIONS]
+```
+
+### Required arguments
+
+Flag                        | Description
+-----------------------------------------------------------------------------------------------------------
+-i, --input                 | Input file containing HGVS variants (CSV or list format)
+-o, --output                | Output file path for annotated variants
+-u, --unannotated_file      | Output file for unannotated/failed variants
+
+### Optional arguments
+
+Flag                        | Description
+-----------------------------------------------------------------------------------------------------------
+-p, --plugins               | VEP plugins to include (e.g. revel, bayesdel, spliceai, maxentscan, dbsc_snv)
+-n, --no_parser             | Skip CSV parsing if input already contains list of HGVS variants
+-k, --keep_tmp              | Keep temporary files generated during the pipeline
+
+### Basic run
+
+```bash
+python variant_annotation.py \
+    -i variants.csv \
+    -o annotated_variants.csv \
+    -u failed_variants.csv
+```
+
+### With plugins 
+
+```bash
+python variant_annotation.py \
+    -i variants.csv \
+    -o annotated_variants.csv \
+    -u failed_variants.csv \
+    -p revel spliceai
+```
+### Help
+
+```bash
+python variant_annotation.py --help
+```
 
 ## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+If you encounter any issues or have questions about the pipeline, please:
+- Open an issue in the repository issue tracker
+- Contact the author directly if this is part of an internal project or assessment
+
+When reporting an issue, please include:
+- A description of the problem
+- Input data (if possible)
+- Full error message/log output
 
 ## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+Planned improvements for furture development:
+- Support for GRCh37 genome assembly
+- Improved handling of multi-transcript variants
+- Selection of canonical transcripts or highest-impact annotations
+- Parallelisation of VariantValidator API requests for improved performance
+- Enhanced filtering and prioritisation of annotation scores
+- Improved handling of non-numeric chromosomes (e.g. X, Y, MT)
+- Packaging the tool as an installable CLI (e.g. via pip)
 
 ## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+Contributions are welcome, particularly for:
+- Bug fixes
+- Performance improvements
+- Additional annotation support
+- Code refactoring and test coverage
 
 ## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+# Rebecca Sizer
+This project was completed as part of the Software Engineering module during the NHS Scientist Training Programme.
+
+Special thanks to:
+- Colleges and mentors, especially Egle Girdenyte for supervising this project
+- The developers of:
+    - VariantValidator
+    - Ensembl VEP
+    - Associated annotation plugins 
 
 ## License
-For open source projects, say how it is licensed.
+This project is currently not licensed for external distribution
 
 ## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+This project is under active development as part of a training programme.
+
+Future improvements and refinements are ongoing, particularly in:
+- Performance optimisation
+- Annotation accuracy
+- Pipeline robustness

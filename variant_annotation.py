@@ -25,6 +25,7 @@ logging.basicConfig(
 
 def run_vep_pipeline(input_file,
                      output_file_path,
+                     unnanotated_file_path,
                      plugins,
                      no_parser,
                      keep_tmp):
@@ -72,7 +73,7 @@ def main():
     )
 
     parser.add_argument(
-        "-np", "--no_parser",
+        "-n", "--no_parser",
         action="store_true",
         help="Skip CSV parser if HGVS variants already provided"
     )
@@ -87,11 +88,19 @@ def main():
     parser.add_argument(
         "-o", "--output",
         type=str,
+        required=True,
         help="Output annotated CSV file"
     )
 
     parser.add_argument(
-        "-kt", "--keep_tmp",
+        "-u", "--unannotated_file",
+        type=str,
+        required=True,
+        help="Output unannotated CSV file"
+    )
+
+    parser.add_argument(
+        "-k", "--keep_tmp",
         action="store_true",
         help="Keep temporary directory"
     )
@@ -101,6 +110,7 @@ def main():
     run_vep_pipeline(
         input_file=args.input,
         output_file_path=args.output,
+        unnanotated_file_path=args.unannotated_file,
         plugins=args.plugins,
         no_parser=args.no_parser,
         keep_tmp=args.keep_tmp

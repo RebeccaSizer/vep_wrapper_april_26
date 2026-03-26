@@ -1,8 +1,51 @@
+"""
+Variant Effect Predictor (VEP) wrapper for automated annotation.
+
+This module provides functionality to run Ensembl’s Variant Effect Predictor (VEP)
+within a Docker container and generate annotated variant outputs. It constructs
+and executes a VEP command based on the specified genome assembly and selected
+annotation plugins, enabling reproducible and configurable variant annotation.
+
+The wrapper handles:
+    - Input VCF file preparation and path resolution
+    - Dynamic construction of the VEP Docker command
+    - Optional inclusion of annotation plugins (e.g. REVEL, AlphaMissense,
+      BayesDel, SpliceAI, MaxEntScan, dbscSNV)
+    - Execution of VEP and capture of stdout/stderr logs
+    - Generation of annotated and unannotated output files
+
+Outputs
+-------
+- Annotated VEP output file (TSV)
+
+Notes
+-----
+- Requires Docker to be installed and accessible
+- Requires local VEP cache and plugin files to be configured in settings
+- Designed to integrate with upstream HGVS → VCF pipelines and downstream
+  annotation processing steps
+
+Dependencies
+------------
+- subprocess
+- os
+- logging
+- project-specific settings module
+
+"""
+
+############################################
+# import packages needed to run the script #
+############################################
 import os 
 import subprocess
 import logging
+
 from modules import settings
 
+###################################################
+# set up the logging configuration to track files #
+###################################################
 logging.basicConfig(
     level=logging.DEBUG,  # Change to DEBUG for more detail
     format="%(asctime)s - %(levelname)s - %(message)s",
@@ -11,8 +54,10 @@ logging.basicConfig(
         logging.StreamHandler()  # prints to console as well
     ]
 )
-
-def vep_wrapper(input_path, plugins):
+##############################
+# build and call VEP command #
+##############################
+def vep_wrapper(input_path, plugins, unnanotated_file_path):
 
     logging.info("Starting VEP wrapper")
     logging.info(f"Input path: {input_path}")
@@ -26,16 +71,14 @@ def vep_wrapper(input_path, plugins):
     logging.info(f"VCF file name: {vcf_file_name}")
 
     vep_file_annotated = vcf_file_name.replace(".vcf", "_vep_output_annotated.tsv")
-    vep_file_unannotated = vcf_file_name.replace(".vcf", "_vep_output_unannotated.tsv")
 
     vep_file_path_annotated = os.path.join(path_to_file, vep_file_annotated)
-    vep_file_path_unannotated = os.path.join(path_to_file, vep_file_unannotated)
 
     logging.info(f"Annotated output file: {vep_file_annotated}")
-    logging.info(f"Unannotated output file: {vep_file_unannotated}")
+    logging.info(f"Unannotated output file: {unnanotated_file_path}")
 
     try:
-
+        #build the docker command for GRCh38
         if "38" in settings.ASSEMBLY:
 
             logging.info("Building Docker command for VEP execution for build GRCh38")
@@ -51,7 +94,7 @@ def vep_wrapper(input_path, plugins):
                 "-i", f"/data/{vcf_file_name}",
                 "-o", f"/data/{vep_file_annotated}",
                 "--format", "vcf",
-                "--skipped_variants_file", f"/data/{vep_file_unannotated}",
+                "--skipped_variants_file", f"/data/{unnanotated_file_path}",
                 "--assembly", f"{settings.ASSEMBLY}",
                 "--refseq",
                 "--offline",
@@ -102,9 +145,10 @@ def vep_wrapper(input_path, plugins):
 
             logging.info("Docker command successfully built")
 
+        #State error as this software does not currently support GRCh37
         elif "37" in settings.ASSEMBLY:
 
-            logging.error("GRCh37 not currently supported. If you want to run GRCh37, please download the necessary plugins and change the settings.py file")
+            logging.error("GRCh37 not currently supported. If you want to run GRCh37, please contact the project contributors")
             return None
 
         else:
@@ -118,6 +162,7 @@ def vep_wrapper(input_path, plugins):
         print(f"There was an error: {e}")
         return
 
+    #Use subprocess run to run the docker command
     try:
 
         logging.info("Running VEP Docker command")
@@ -146,9 +191,13 @@ def vep_wrapper(input_path, plugins):
 
         logging.exception("Error occurred while running VEP subprocess")
         raise
-
+    
+    #return the path to the annotated file only
     return vep_file_path_annotated
 
+###############
+# for testing #
+###############
 if __name__ == "__main__":
     #results = vep_wrapper("/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_minimal_vcf.vcf", 
                             #"GRCh38")
