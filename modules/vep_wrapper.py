@@ -57,7 +57,7 @@ logging.basicConfig(
 ##############################
 # build and call VEP command #
 ##############################
-def vep_wrapper(input_path, plugins, unnanotated_file_path):
+def vep_wrapper(input_path, plugins, unannotated_file_path):
 
     logging.info("Starting VEP wrapper")
     logging.info(f"Input path: {input_path}")
@@ -75,7 +75,7 @@ def vep_wrapper(input_path, plugins, unnanotated_file_path):
     vep_file_path_annotated = os.path.join(path_to_file, vep_file_annotated)
 
     logging.info(f"Annotated output file: {vep_file_annotated}")
-    logging.info(f"Unannotated output file: {unnanotated_file_path}")
+    logging.info(f"Unannotated output file: {unannotated_file_path}")
 
     try:
         #build the docker command for GRCh38
@@ -94,7 +94,7 @@ def vep_wrapper(input_path, plugins, unnanotated_file_path):
                 "-i", f"/data/{vcf_file_name}",
                 "-o", f"/data/{vep_file_annotated}",
                 "--format", "vcf",
-                "--skipped_variants_file", f"/data/{unnanotated_file_path}",
+                "--skipped_variants_file", f"/data/{unannotated_file_path}",
                 "--assembly", f"{settings.ASSEMBLY}",
                 "--refseq",
                 "--offline",
@@ -193,7 +193,7 @@ def vep_wrapper(input_path, plugins, unnanotated_file_path):
         raise
     
     #return the path to the annotated file only
-    return vep_file_path_annotated
+    return vep_file_path_annotated, unannotated_file_path
 
 ###############
 # for testing #

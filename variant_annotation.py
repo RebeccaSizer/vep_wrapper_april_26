@@ -25,7 +25,7 @@ logging.basicConfig(
 
 def run_vep_pipeline(input_file,
                      output_file_path,
-                     unnanotated_file_path,
+                     unannotated_file_path,
                      plugins,
                      no_parser,
                      keep_tmp):
@@ -48,7 +48,7 @@ def run_vep_pipeline(input_file,
     logging.info(f"VCF written to {vcf_file}")
 
     # Step 3: run VEP
-    vep_file_path = vep_wrapper(vcf_file, plugins)
+    vep_file_path = vep_wrapper(vcf_file, plugins, unannotated_file_path)
     logging.info(f"vep command ran for {vcf_file}")
     
     #Step 4: annotate the CSV file 

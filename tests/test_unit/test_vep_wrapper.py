@@ -29,7 +29,7 @@ def test_vep_wrapper_basic(tmp_path, make_vcf):
     mock_result.stderr = ""
 
     with patch("subprocess.run", return_value=mock_result) as mock_run:
-        annotated_path = vep_wrapper(str(input_vcf), plugins)
+        annotated_path, unnanotated_file_path = vep_wrapper(str(input_vcf), plugins, "unnanotated")
 
     # Check the annotated path is correct
     expected_annotated_path = os.path.join(tmp_path, "sample_vep_output_annotated.tsv")
@@ -60,7 +60,7 @@ def test_genome_build_is_38(make_vcf):
         mock_settings.CACHE_VERSION = "104"
 
         with patch("subprocess.run", return_value=mock_result) as mock_run:
-            result = vep_wrapper(str(vcf_file), plugins=[])
+            result, unnanotated = vep_wrapper(str(vcf_file), plugins=[], unannotated_file_path="unannotated")
 
     assert result.endswith("_vep_output_annotated.tsv")
     assert mock_run.called  # subprocess SHOULD run
@@ -75,7 +75,7 @@ def test_genome_build_37_error(make_vcf):
         mock_settings.ASSEMBLY = "GRCh37"
 
         with patch("subprocess.run", return_value=mock_result) as mock_run:
-            result = vep_wrapper(str(vcf_file), plugins=[])
+            result = vep_wrapper(str(vcf_file), plugins=[], unannotated_file_path="unnanotated")
 
     assert result is None
     assert not mock_run.called  # subprocess SHOULD NOT run
@@ -90,7 +90,7 @@ def test_genome_build_invalid_error(make_vcf):
         mock_settings.ASSEMBLY = "GRCh36"
 
         with patch("subprocess.run", return_value=mock_result) as mock_run:
-            result = vep_wrapper(str(vcf_file), plugins=[])
+            result  = vep_wrapper(str(vcf_file), plugins=[], unannotated_file_path="unnanotated")
 
     assert result is None
     assert not mock_run.called  # subprocess SHOULD NOT run
@@ -107,7 +107,7 @@ def test_plugins_in_vep_cmd(make_vcf):
     plugins_to_test = ["alphamissense", "revel", "bayesdel", "spliceai", "maxentscan", "dbsc_snv"]
 
     with patch("subprocess.run", return_value=mock_result) as mock_run:
-        vep_wrapper(str(vcf_file), plugins=plugins_to_test)
+        vep_wrapper(str(vcf_file), plugins=plugins_to_test, unannotated_file_path="unannotated")
 
      # Grab the actual command used in subprocess.run
     actual_command = mock_run.call_args[0][0]
