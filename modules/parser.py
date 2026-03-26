@@ -192,7 +192,7 @@ def vep_parser(vep_file_path):
 # Write to CSV with all information                                                    #
 ########################################################################################
 def csv_annotation(vep_output_path, vv_df, plugins, output):
-     """
+    """
     Annotate variant data with scores extracted from VEP output.
 
     This function parses a tab-delimited Variant Effect Predictor (VEP) output file,
