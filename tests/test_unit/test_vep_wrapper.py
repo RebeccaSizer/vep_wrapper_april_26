@@ -29,7 +29,7 @@ def test_vep_wrapper_basic(tmp_path, make_vcf):
     mock_result.stderr = ""
 
     with patch("subprocess.run", return_value=mock_result) as mock_run:
-        annotated_path, unnanotated_file_path = vep_wrapper(str(input_vcf), plugins, "unnanotated")
+        annotated_path = vep_wrapper(str(input_vcf), plugins, "unnanotated")
 
     # Check the annotated path is correct
     expected_annotated_path = os.path.join(tmp_path, "sample_vep_output_annotated.tsv")
@@ -60,7 +60,7 @@ def test_genome_build_is_38(make_vcf):
         mock_settings.CACHE_VERSION = "104"
 
         with patch("subprocess.run", return_value=mock_result) as mock_run:
-            result, unnanotated = vep_wrapper(str(vcf_file), plugins=[], unannotated_file_path="unannotated")
+            result = vep_wrapper(str(vcf_file), plugins=[], unannotated_file_path="unannotated")
 
     assert result.endswith("_vep_output_annotated.tsv")
     assert mock_run.called  # subprocess SHOULD run

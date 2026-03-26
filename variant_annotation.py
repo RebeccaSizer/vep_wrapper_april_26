@@ -110,7 +110,7 @@ def main():
     run_vep_pipeline(
         input_file=args.input,
         output_file_path=args.output,
-        unnanotated_file_path=args.unannotated_file,
+        unannotated_file_path=args.unannotated_file,
         plugins=args.plugins,
         no_parser=args.no_parser,
         keep_tmp=args.keep_tmp

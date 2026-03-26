@@ -193,7 +193,7 @@ def vep_wrapper(input_path, plugins, unannotated_file_path):
         raise
     
     #return the path to the annotated file only
-    return vep_file_path_annotated, unannotated_file_path
+    return vep_file_path_annotated
 
 ###############
 # for testing #
