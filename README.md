@@ -55,6 +55,7 @@ Parses VEP output and merges annotations into a structured dataframe.
 
 ## Project Structure
 
+```
 vep_wrapper/
 │
 ├── modules/
@@ -70,6 +71,7 @@ vep_wrapper/
 ├── tmp_dir/                   # Temporary VCF output     
 ├── variant_annotation.py      # Main script running all steps.        
 └── README.md
+```
 
 ## Installation
 ### Clone the Repository
@@ -103,6 +105,7 @@ python variant_annotation.py [OPTIONS]
 ```
 
 ### Required arguments
+```
 
 Flag                        | Description
 -----------------------------------------------------------------------------------------------------------
@@ -117,7 +120,7 @@ Flag                        | Description
 -p, --plugins               | VEP plugins to include (e.g. revel, bayesdel, spliceai, maxentscan, dbsc_snv)
 -n, --no_parser             | Skip CSV parsing if input already contains list of HGVS variants
 -k, --keep_tmp              | Keep temporary files generated during the pipeline
-
+```
 ### Basic run
 
 ```bash
