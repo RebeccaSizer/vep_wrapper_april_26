@@ -9,7 +9,7 @@ import re
 import argparse 
 import shutil
 
-from modules.parser import csv_to_variants, csv_annotation
+from modules.parser import csv_to_variants, csv_annotation, read_variants
 from modules.transcript_to_genomic import hgvs_vv, genomic_to_vcf
 from modules.vep_wrapper import vep_wrapper
 
@@ -34,13 +34,14 @@ def run_vep_pipeline(input_file,
     """
     # Step 0: extract transcript-level HGVS from CSV
     if no_parser:
-        transcript_list = input_file
+        transcript_list = read_variants(input_file)
     
     else:
         transcript_list = csv_to_variants(input_file)
         logging.info(f"Transcript-level HGVS extracted to {transcript_list}")
 
     # Step 1: Create dataframe with genomic coordinates, transcript, gene symbol etc using variant validator
+    print(transcript_list)
     vv_hgvs_df_output = hgvs_vv(transcript_list)
     logging.info(f"Variant information written to dataframe")
 
@@ -82,7 +83,8 @@ def main():
         "-p", "--plugins",
         nargs="+",
         type=str,
-        help="VEP plugins (revel, bayesdel, spliceai, maxentscan, dbsc_snv)"
+        default=[],
+        help="VEP plugins (revel, bayesdel, spliceai, maxentscan, dbsc_snv, alphamissense)"
     )
 
     parser.add_argument(

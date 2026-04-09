@@ -134,6 +134,11 @@ def csv_to_variants(file_path):
     #returns a list of variants
     return variants 
 
+def read_variants(file_path):
+    with open(file_path, "r") as f:
+        variants = [line.strip() for line in f if line.strip()]
+        print (variants)
+    return variants
 
 ######################################
 # Remove meta data from VEP response #

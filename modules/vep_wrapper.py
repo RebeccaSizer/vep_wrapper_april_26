@@ -71,6 +71,7 @@ def vep_wrapper(input_path, plugins, unannotated_file_path):
     logging.info(f"VCF file name: {vcf_file_name}")
 
     vep_file_annotated = vcf_file_name.replace(".vcf", "_vep_output_annotated.tsv")
+    vep_file_unannotated = vcf_file_name.replace(".vcf", "_vep_output_unannotated.tsv")
 
     vep_file_path_annotated = os.path.join(path_to_file, vep_file_annotated)
 
@@ -94,7 +95,7 @@ def vep_wrapper(input_path, plugins, unannotated_file_path):
                 "-i", f"/data/{vcf_file_name}",
                 "-o", f"/data/{vep_file_annotated}",
                 "--format", "vcf",
-                "--skipped_variants_file", f"/data/{unannotated_file_path}",
+                "--skipped_variants_file", f"/data/{vep_file_unannotated}",
                 "--assembly", f"{settings.ASSEMBLY}",
                 "--refseq",
                 "--offline",
