@@ -263,13 +263,17 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
         if "spliceai" in plugins and "SpliceAI_pred" in df_vep.columns:
             df_vep = splice_ai_parser(df_vep)
         
+        if "revel" in plugins and "REVEL" in df_vep.columns:
+                df_vep = revel_classification(df_vep)
+
         #create a list of columns that will be merged
         cols_to_merge = ["HGVSc_clean"]
 
         #add to the merge list depending on what plugins are selected
         if "revel" in plugins:
             if "REVEL" in df_vep.columns:
-                cols_to_merge.append("REVEL")
+                cols_to_merge += ["REVEL", "REVEL Pathogenicity"]
+
             else:
                 logging.warning("REVEL column not found")
 
@@ -420,6 +424,15 @@ def splice_ai_parser(vep_df):
         except:
             logging.warning("SpliceAI_pred column not found in dataframe")
         
+    return vep_df
+
+def revel_classification(vep_df):
+    
+    vep_df["Revel pathogenicity"] = "uncertian"
+
+    vep_df.loc[vep_df["REVEL"] >= 0.7, "REVEL Pathogenicity"] = "pathogenic"
+    vep_df.loc[vep_df["REVEL"] <= 0.4, "REVEL Pathogenicity"] = "benign"
+
     return vep_df
 
 ###############
