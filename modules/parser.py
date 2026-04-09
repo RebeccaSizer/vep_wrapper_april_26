@@ -264,7 +264,10 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
             df_vep = splice_ai_parser(df_vep)
         
         if "revel" in plugins and "REVEL" in df_vep.columns:
-                df_vep = revel_classification(df_vep)
+            df_vep = revel_classification(df_vep)
+            
+        if "alphamissense" in plugins and "am_pathogenicity" in df_vep.columns:
+            df_vep = am_classification(df_vep)
 
         #create a list of columns that will be merged
         cols_to_merge = ["HGVSc_clean"]
@@ -278,8 +281,8 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
                 logging.warning("REVEL column not found")
 
         if "alphamissense" in plugins:
-            if {"am_class", "am_pathogenicity"}.issubset(df_vep.columns):
-                cols_to_merge += ["am_class", "am_pathogenicity"]
+            if {"am_classification", "am_pathogenicity"}.issubset(df_vep.columns):
+                cols_to_merge += ["am_classification", "am_pathogenicity"]
             else:
                 logging.warning("alphamissense column not found")
 
@@ -336,6 +339,7 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
             how="left"
         )
 
+        vv_df = vv_df.drop(columns=["transcript_clean", "HGVSc_clean"])
         logging.info("Annotation merge complete")
 
     #raie exception if fail to process VEP output 
@@ -432,6 +436,15 @@ def revel_classification(vep_df):
 
     vep_df.loc[vep_df["REVEL"] >= 0.7, "REVEL Pathogenicity"] = "pathogenic"
     vep_df.loc[vep_df["REVEL"] <= 0.4, "REVEL Pathogenicity"] = "benign"
+
+    return vep_df
+
+def am_classification(vep_df):
+    
+    vep_df["am_classification"] = "uncertian"
+
+    vep_df.loc[vep_df["am_pathogenicity"] >= 0.564, "am_classification"] = "pathogenic"
+    vep_df.loc[vep_df["am_pathogenicity"] <= 0.34, "am_classification"] = "benign"
 
     return vep_df
 
