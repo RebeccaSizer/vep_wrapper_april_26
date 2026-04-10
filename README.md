@@ -53,26 +53,26 @@ vep_wrapper/
 ## Installation
 ### Clone the Repository
 
-    ```bash
-    git clone https://gitlab.com/RebeccaSizer/vep_wrapper
-    cd vep_wrapper
-    ```
+```bash
+git clone https://gitlab.com/RebeccaSizer/vep_wrapper
+cd vep_wrapper
+```
 
 ### Create Environment
-    ```bash
-    python3 -m venv venv
-    source venv/bin/activate
-    ```
+```bash
+python3 -m venv venv
+source venv/bin/activate
+```
 
 ### Install dependencies
-    ```bash
-    pip install requirements.txt
-    ```
+```bash
+pip install requirements.txt
+```
 
 ### Ensure Docker is installed
-    ```bash
-    docker --version
-    ```
+```bash
+docker --version
+```
 
 ## Usage
 The pipeline is executed via the main script:
