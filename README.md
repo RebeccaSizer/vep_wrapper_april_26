@@ -1,4 +1,5 @@
-# VEP Wrapper
+# VEP Wrapper 
+### Version 1.0
 A Python-based pipeline for converting HGVS variants to genomic coordinates, generating VCF files, and annotating variants using Ensembl’s Variant Effect Predictor (VEP).
 
 ## Description
@@ -121,6 +122,32 @@ python variant_annotation.py \
 ```bash
 python variant_annotation.py --help
 ```
+## Testing 
+vep_wrapper includes a comprehensive suite of unit tests to ensure reliability and correctness.
+
+`pytest` and `pytest-cov` are installed as part of the environment setup. Pytest conducts unit tests while pytest-cov calculates the percentage of code that is being tested by the pytests.
+
+To run all tests with coverage:
+
+```bash
+pytest tests --cov=.
+```
+The output from pytest-cov is shown below:
+```bash
+Name                                            Stmts   Miss  Cover
+-------------------------------------------------------------------
+modules/__init__.py                                 0      0   100%
+modules/parser.py                                 136     32    76%
+modules/settings.py                                15      0   100%
+modules/transcript_to_genomic.py                   87     21    76%
+modules/vep_wrapper.py                             76     10    87%
+variant_annotation.py                              38     38     0%
+-------------------------------------------------------------------
+TOTAL                                             571    115    80%
+-------------------------------------------------------------------
+
+========================= 17 passed in 1.04s ======================
+```
 
 ## Support
 If you encounter any issues or have questions about the pipeline, please:
@@ -150,8 +177,8 @@ Contributions are welcome, particularly for:
 - Code refactoring and test coverage
 
 ## Authors and acknowledgment
-# Rebecca Sizer
-This project was completed as part of the Software Engineering module during the NHS Scientist Training Programme.
+### Rebecca Sizer
+This project was completed as part of the Software Engineering module at the NBT SWGLH during the NHS Scientist Training Programme.
 
 Special thanks to:
 - Colleges and mentors, especially Egle Girdenyte for supervising this project
