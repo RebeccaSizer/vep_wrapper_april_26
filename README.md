@@ -141,12 +141,11 @@ modules/parser.py                                 136     32    76%
 modules/settings.py                                15      0   100%
 modules/transcript_to_genomic.py                   87     21    76%
 modules/vep_wrapper.py                             76     10    87%
-variant_annotation.py                              38     38     0%
+variant_annotation.py                              38     11    71%
 -------------------------------------------------------------------
-TOTAL                                             571    115    80%
--------------------------------------------------------------------
+TOTAL                                             619     88    86%
 
-========================= 17 passed in 1.04s ======================
+========================= 20 passed in 1.04s ======================
 ```
 
 ## Support

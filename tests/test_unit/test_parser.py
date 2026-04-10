@@ -155,7 +155,7 @@ def make_vep_csv(tmp_path):
 class TestCsvAnnotation():
     def test_csv_annotation_basic(self, tmp_path, make_vep_csv):
 
-        columns = ["HGVSc", "REVEL", "BayesDel", "am_class", "am_pathogenicity"]
+        columns = ["HGVSc", "REVEL", "BayesDel", "am_classification", "am_pathogenicity"]
         rows = [["NM_001:c.123A>G", 0.5, 0.2, "class1", 0.8],
         ["NM_001:c.456T>C", 0.7, 0.4, "class2", 0.6]
         ]
@@ -176,7 +176,7 @@ class TestCsvAnnotation():
 
         assert "REVEL" in annotated.columns
         assert "BayesDel" in annotated.columns
-        assert "am_class" in annotated.columns
+        assert "am_classification" in annotated.columns
         assert "am_pathogenicity" in annotated.columns
 
         # Check that rows match
