@@ -432,21 +432,32 @@ def splice_ai_parser(vep_df):
 
 def revel_classification(vep_df):
     
-    vep_df["Revel pathogenicity"] = "uncertian"
-
+    # Ensure REVEL is numeric
+    vep_df["REVEL"] = pd.to_numeric(vep_df["REVEL"], errors="coerce")
+    
+    # Initialise column
+    vep_df["REVEL Pathogenicity"] = "uncertain"
+    
+    # Apply thresholds
     vep_df.loc[vep_df["REVEL"] >= 0.7, "REVEL Pathogenicity"] = "pathogenic"
     vep_df.loc[vep_df["REVEL"] <= 0.4, "REVEL Pathogenicity"] = "benign"
-
+    
     return vep_df
 
 def am_classification(vep_df):
     
-    vep_df["am_classification"] = "uncertian"
-
+    # Ensure numeric
+    vep_df["am_pathogenicity"] = pd.to_numeric(vep_df["am_pathogenicity"], errors="coerce")
+    
+    # Initialise column
+    vep_df["am_classification"] = "uncertain"
+    
+    # Apply thresholds
     vep_df.loc[vep_df["am_pathogenicity"] >= 0.564, "am_classification"] = "pathogenic"
     vep_df.loc[vep_df["am_pathogenicity"] <= 0.34, "am_classification"] = "benign"
-
+    
     return vep_df
+
 
 ###############
 # for testing #
