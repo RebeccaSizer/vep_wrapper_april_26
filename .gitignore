@@ -2,4 +2,5 @@ data/
 venv/
 notes.txt
 tmp_dir
-
+modules/__pycache__/
+variant_conversion.log

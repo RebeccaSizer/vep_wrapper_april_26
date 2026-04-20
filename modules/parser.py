@@ -87,7 +87,7 @@ def csv_to_variants(file_path):
         logging.info(f"Starting processing file: {file_path}")
 
         #read the CSV using pandas as a dataframe 
-        csv_file = pd.read_csv(file_path, sep="\t")
+        csv_file = pd.read_csv(file_path, sep=None, engine="python")
         
         #.loc allows you to access a column by the label. : selects all rows. | means OR  
         values = csv_file.loc[:, 
@@ -313,8 +313,7 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
                     "Splice_AI_DP_donor_loss"
                 ]
 
-                for i in splice_cols:
-                    cols_to_merge += i
+                cols_to_merge += splice_cols
 
             else:
                 logging.warning("SpliceAI column not found")
