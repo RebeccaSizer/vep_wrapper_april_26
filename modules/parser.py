@@ -271,6 +271,7 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
 
         #create a list of columns that will be merged
         cols_to_merge = ["HGVSc_clean"]
+        cols_to_merge.append("Feature")
 
         #add to the merge list depending on what plugins are selected
         if "revel" in plugins:
@@ -282,7 +283,7 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
 
         if "alphamissense" in plugins:
             if {"am_classification", "am_pathogenicity"}.issubset(df_vep.columns):
-                cols_to_merge += ["am_classification", "am_pathogenicity"]
+                cols_to_merge += ["am_pathogenicity", "am_classification"]
             else:
                 logging.warning("alphamissense column not found")
 
@@ -330,6 +331,7 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
                 cols_to_merge += ["ada_score", "rf_score"]
             else:
                 logging.warning("dbsc_snv column not found")
+        
 
         #merge the columns from VEP into the variant dataframe produced by hgvs_vv
         vv_df = vv_df.merge(
@@ -339,6 +341,7 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
             how="left"
         )
 
+        vv_df = vv_df.rename(columns={"Feature": "Updated transcript (used for VEP)"})
         vv_df = vv_df.drop(columns=["transcript_clean", "HGVSc_clean"])
         logging.info("Annotation merge complete")
 
