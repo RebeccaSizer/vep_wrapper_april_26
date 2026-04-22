@@ -438,10 +438,11 @@ def revel_classification(vep_df):
     vep_df["REVEL"] = pd.to_numeric(vep_df["REVEL"], errors="coerce")
     
     # Initialise column
-    vep_df["REVEL Pathogenicity"] = "uncertain"
+    vep_df["REVEL Pathogenicity"] = " - "
     
     # Apply thresholds
     vep_df.loc[vep_df["REVEL"] >= 0.7, "REVEL Pathogenicity"] = "pathogenic"
+    vep_df.loc[vep_df["REVEL"] < 0.7,  "REVEL Pathogenicity"] = "uncertain"
     vep_df.loc[vep_df["REVEL"] <= 0.4, "REVEL Pathogenicity"] = "benign"
     
     return vep_df
@@ -452,14 +453,23 @@ def am_classification(vep_df):
     vep_df["am_pathogenicity"] = pd.to_numeric(vep_df["am_pathogenicity"], errors="coerce")
     
     # Initialise column
-    vep_df["am_classification"] = "uncertain"
+    vep_df["am_classification"] = " - "
     
     # Apply thresholds
     vep_df.loc[vep_df["am_pathogenicity"] >= 0.564, "am_classification"] = "pathogenic"
+    vep_df.loc[vep_df["am_pathogenicity"] < 0.564, "am_classification"] = "uncertian"
     vep_df.loc[vep_df["am_pathogenicity"] <= 0.34, "am_classification"] = "benign"
     
     return vep_df
 
+def bayesdel_classification(vep_df):
+
+    vep_df["BayesDel"] = pd.to_numeric(vep_df["BayesDel"], errors="coerce")
+    vep_df["BayesDel Classification"] = " - "
+
+    vep_df.loc[vep_df["BayesDel"] >= 0.5, "BayesDel Classification"] = "pathogenic"
+    vep_df.loc[vep_df["BayesDel"] < 0.5, "BayesDel Classification"] = "uncertian"
+    vep_df.loc[vep_df["BayesDel"] <= -0.18, "BayesDel Classification"] = "benign"
 
 ###############
 # for testing #
