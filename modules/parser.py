@@ -268,6 +268,9 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
             
         if "alphamissense" in plugins and "am_pathogenicity" in df_vep.columns:
             df_vep = am_classification(df_vep)
+        
+        if "bayesdel" in plugins and "BayesDel" in df_vep.columns:
+            df_vep = bayesdel_classification(df_vep)
 
         #create a list of columns that will be merged
         cols_to_merge = ["HGVSc_clean"]
@@ -289,7 +292,7 @@ def csv_annotation(vep_output_path, vv_df, plugins, output):
 
         if "bayesdel" in plugins:
             if "BayesDel" in df_vep.columns:
-                cols_to_merge.append("BayesDel")
+                cols_to_merge += ("BayesDel", "BayesDel Classification")
             else:
                 logging.warning("BayesDel column not found")
 
@@ -471,6 +474,7 @@ def bayesdel_classification(vep_df):
     vep_df.loc[vep_df["BayesDel"] < 0.5, "BayesDel Classification"] = "uncertian"
     vep_df.loc[vep_df["BayesDel"] <= -0.18, "BayesDel Classification"] = "benign"
 
+    return vep_df
 ###############
 # for testing #
 ###############
