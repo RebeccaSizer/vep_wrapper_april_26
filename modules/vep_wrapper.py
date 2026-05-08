@@ -50,7 +50,7 @@ logging.basicConfig(
     level=logging.DEBUG,  # Change to DEBUG for more detail
     format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[
-        logging.FileHandler("variant_conversion.log"),
+        logging.FileHandler("variant_annotation.log"),
         logging.StreamHandler()  # prints to console as well
     ]
 )
@@ -71,7 +71,8 @@ def vep_wrapper(input_path, plugins, unannotated_file_path):
     logging.info(f"VCF file name: {vcf_file_name}")
 
     vep_file_annotated = vcf_file_name.replace(".vcf", "_vep_output_annotated.tsv")
-    vep_file_unannotated = vcf_file_name.replace(".vcf", "_vep_output_unannotated.tsv")
+    unannotated_dir = os.path.dirname(unannotated_file_path)
+    vep_file_unannotated = os.path.basename(unannotated_file_path)
 
     vep_file_path_annotated = os.path.join(path_to_file, vep_file_annotated)
 
@@ -87,6 +88,7 @@ def vep_wrapper(input_path, plugins, unannotated_file_path):
             docker_command = [
                 "docker", "run", "--rm",
                 "-v", f"{path_to_file}:/data/",
+                "-v", f"{unannotated_dir}:/unannotated/",
                 "-v", f"{settings.VEP_BASE}:/vep/",
                 "-v", f"{settings.REFERENCE_GRCH38_PATH}:/ref/",
                 "swglh/ensembl-vep:86",
@@ -95,7 +97,7 @@ def vep_wrapper(input_path, plugins, unannotated_file_path):
                 "-i", f"/data/{vcf_file_name}",
                 "-o", f"/data/{vep_file_annotated}",
                 "--format", "vcf",
-                "--skipped_variants_file", f"/data/{vep_file_unannotated}",
+                "--skipped_variants_file", f"/unannotated/{vep_file_unannotated}",
                 "--assembly", f"{settings.ASSEMBLY}",
                 "--refseq",
                 "--offline",

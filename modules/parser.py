@@ -51,7 +51,7 @@ logging.basicConfig(
     level=logging.DEBUG,  # Change to DEBUG for more detail
     format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[
-        logging.FileHandler("variant_conversion.log"),
+        logging.FileHandler("variant_annotation.log"),
         logging.StreamHandler()  # prints to console as well
     ]
 )
@@ -137,7 +137,8 @@ def csv_to_variants(file_path):
 def read_variants(file_path):
     with open(file_path, "r") as f:
         variants = [line.strip() for line in f if line.strip()]
-        print (variants)
+        length = len(variants)
+        logging.info(f"Number of variants found: {length}")
     return variants
 
 ######################################

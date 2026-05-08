@@ -18,7 +18,7 @@ logging.basicConfig(
     level=logging.DEBUG,  # Change to DEBUG for more detail
     format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[
-        logging.FileHandler("variant_conversion.log"),
+        logging.FileHandler("variant_annotation.log"),
         logging.StreamHandler()  # prints to console as well
     ]
 )
