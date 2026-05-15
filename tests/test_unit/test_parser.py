@@ -176,8 +176,12 @@ class TestCsvAnnotation():
 
         assert "REVEL" in annotated.columns
         assert "BayesDel" in annotated.columns
-        assert "am_classification" in annotated.columns
-        assert "am_pathogenicity" in annotated.columns
+        # csv_annotation renames am_pathogenicity -> AlphaMissense and adds
+        # a derived AlphaMissense_prediction column from the in-silico
+        # classifier. The original am_classification column from the VEP
+        # output is not carried through to the annotated CSV.
+        assert "AlphaMissense" in annotated.columns
+        assert "AlphaMissense_prediction" in annotated.columns
 
         # Check that rows match
         assert annotated.shape[0] == 2

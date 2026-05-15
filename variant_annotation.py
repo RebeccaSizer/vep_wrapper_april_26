@@ -174,13 +174,13 @@ def run_vep_pipeline(
     input_file,
     output_file_path,
     unannotated_file_path,
-    plugins,
-    no_parser,
-    keep_tmp,
-    uv_base,
-    skip_uv,
-    gene_info,
-    no_xlsx,
+    plugins=None,
+    no_parser=False,
+    keep_tmp=False,
+    uv_base="/mnt/L/Genetics Ops",
+    skip_uv=False,
+    gene_info=False,
+    no_xlsx=False,
 ):
     """Run the full annotation pipeline end-to-end.
 
@@ -196,25 +196,30 @@ def run_vep_pipeline(
         unannotated_file_path: Path for the CSV listing variants that
             failed annotation.
         plugins: List of VEP plugin names to enable (e.g. ``["revel",
-            "alphamissense"]``).
+            "alphamissense"]``). Defaults to ``None`` (no plugins).
         no_parser: If True, treat ``input_file`` as a plain HGVS list
             rather than a CSV. UV form extraction is skipped in this
-            mode.
+            mode. Defaults to False.
         keep_tmp: If True, retain the temporary working directory after
-            the run; otherwise it is deleted.
+            the run; otherwise it is deleted. Defaults to False.
         uv_base: Filesystem mount point for the share containing UV
-            forms.
+            forms. Defaults to ``"/mnt/L/Genetics Ops"``.
         skip_uv: If True, skip UV form ACMG data extraction even when a
-            UV link column is present in the input.
+            UV link column is present in the input. Defaults to False.
         gene_info: If True, include gene_symbol, genomic_location,
             chrom, pos, ref, alt as the first columns of the main
-            output.
+            output. Defaults to False.
         no_xlsx: If True, skip writing the formatted .xlsx file.
+            Defaults to False.
 
     Returns:
         Path to the main annotated CSV on success, or ``None`` if
         VariantValidator returned no successful annotations.
     """
+    # Coerce default mutable args.
+    if plugins is None:
+        plugins = []
+
     # Step 0: extract transcript-level HGVS
     if no_parser:
         transcript_list = read_variants(input_file)

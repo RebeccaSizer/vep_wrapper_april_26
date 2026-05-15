@@ -43,7 +43,7 @@ def test_vep_wrapper_basic(tmp_path, make_vcf):
     assert "AlphaMissense" in docker_cmd_str
     assert "REVEL" in docker_cmd_str
 
-#test the genome build 
+#test the genome build
 def test_genome_build_is_38(make_vcf):
     vcf_file = make_vcf()
 
@@ -52,7 +52,10 @@ def test_genome_build_is_38(make_vcf):
     mock_result.stdout = ""
     mock_result.stderr = ""
 
-    with patch("modules.parser.settings") as mock_settings:
+    # vep_wrapper reads settings.ASSEMBLY (and the other settings
+    # constants) directly from modules.vep_wrapper.settings, so the
+    # patch target must be that module's binding, not modules.parser.
+    with patch("modules.vep_wrapper.settings") as mock_settings:
         mock_settings.ASSEMBLY = "GRCh38"
         mock_settings.VEP_BASE = "/vep"
         mock_settings.REFERENCE_GRCH38_PATH = "/ref"
