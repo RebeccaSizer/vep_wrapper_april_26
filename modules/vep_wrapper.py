@@ -1,68 +1,92 @@
-"""
-Variant Effect Predictor (VEP) wrapper for automated annotation.
+"""Variant Effect Predictor (VEP) wrapper for automated annotation.
 
-This module provides functionality to run Ensembl’s Variant Effect Predictor (VEP)
-within a Docker container and generate annotated variant outputs. It constructs
-and executes a VEP command based on the specified genome assembly and selected
-annotation plugins, enabling reproducible and configurable variant annotation.
+Runs Ensembl's Variant Effect Predictor inside a Docker container and
+produces annotated variant outputs. The wrapper constructs a VEP
+command from the configured genome assembly and the selected plugins,
+giving reproducible and configurable annotation.
 
 The wrapper handles:
-    - Input VCF file preparation and path resolution
-    - Dynamic construction of the VEP Docker command
-    - Optional inclusion of annotation plugins (e.g. REVEL, AlphaMissense,
-      BayesDel, SpliceAI, MaxEntScan, dbscSNV)
-    - Execution of VEP and capture of stdout/stderr logs
-    - Generation of annotated and unannotated output files
+
+- Input VCF file preparation and path resolution.
+- Dynamic construction of the VEP Docker command.
+- Optional inclusion of annotation plugins (REVEL, AlphaMissense,
+  BayesDel, SpliceAI, MaxEntScan, dbscSNV).
+- Execution of VEP and capture of stdout/stderr to the log.
+- Generation of annotated and unannotated output files.
 
 Outputs
 -------
-- Annotated VEP output file (TSV)
+- Annotated VEP output file (TSV).
+- Unannotated (skipped) variants written to the path supplied by the
+  caller.
 
 Notes
 -----
-- Requires Docker to be installed and accessible
-- Requires local VEP cache and plugin files to be configured in settings
-- Designed to integrate with upstream HGVS → VCF pipelines and downstream
-  annotation processing steps
+- Requires Docker installed and accessible from the host.
+- Requires the local VEP cache and plugin files to be configured via
+  the project ``settings`` module.
+- Designed to integrate with upstream HGVS → VCF pipelines and
+  downstream annotation processing.
 
 Dependencies
 ------------
-- subprocess
-- os
-- logging
-- project-specific settings module
-
+- project-specific ``settings`` module
 """
 
-############################################
-# import packages needed to run the script #
-############################################
-import os 
+import os
 import subprocess
 import logging
 
 from modules import settings
 
-###################################################
-# set up the logging configuration to track files #
-###################################################
+
 logging.basicConfig(
-    level=logging.DEBUG,  # Change to DEBUG for more detail
+    level=logging.DEBUG,
     format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[
         logging.FileHandler("variant_conversion.log"),
-        logging.StreamHandler()  # prints to console as well
+        logging.StreamHandler()
     ]
 )
-##############################
-# build and call VEP command #
-##############################
-def vep_wrapper(input_path, plugins, unannotated_file_path):
 
+
+def vep_wrapper(input_path, plugins, unannotated_file_path):
+    """Run Ensembl VEP inside a Docker container against a VCF input.
+
+    Builds a Docker invocation of ``swglh/ensembl-vep:86`` with the
+    requested plugins enabled, runs it via :func:`subprocess.run`, and
+    captures stdout / stderr to the log. The output TSV path is derived
+    from ``input_path`` by replacing the ``.vcf`` extension with
+    ``_vep_output_annotated.tsv``.
+
+    GRCh37 is recognised but not supported: a call with a GRCh37
+    assembly will log an error and return ``None``.
+
+    Args:
+        input_path: Path to the input VCF file. The containing
+            directory is mounted into the container as ``/data/``.
+        plugins: Iterable of plugin names to enable. Recognised values:
+            ``"alphamissense"``, ``"revel"``, ``"bayesdel"``,
+            ``"spliceai"``, ``"maxentscan"``, ``"dbsc_snv"``. Other
+            values are ignored.
+        unannotated_file_path: Path used in logging to identify where
+            skipped variants will end up. (The actual file is written
+            by VEP into the same directory as the annotated output, via
+            the ``--skipped_variants_file`` option.)
+
+    Returns:
+        str | None: Path to the annotated TSV output file on success,
+        or ``None`` if the configured assembly is unsupported or the
+        Docker command could not be constructed.
+
+    Raises:
+        Exception: Re-raises any exception encountered while running
+            the VEP subprocess, after logging it.
+    """
     logging.info("Starting VEP wrapper")
     logging.info(f"Input path: {input_path}")
     logging.info(f"Genome build: {settings.ASSEMBLY}")
-    logging.info(f"Pluggins: {plugins}")
+    logging.info(f"Plugins: {plugins}")
 
     path_to_file = os.path.dirname(input_path)
     vcf_file_name = os.path.basename(input_path)
@@ -79,7 +103,6 @@ def vep_wrapper(input_path, plugins, unannotated_file_path):
     logging.info(f"Unannotated output file: {unannotated_file_path}")
 
     try:
-        #build the docker command for GRCh38
         if "38" in settings.ASSEMBLY:
 
             logging.info("Building Docker command for VEP execution for build GRCh38")
@@ -114,60 +137,62 @@ def vep_wrapper(input_path, plugins, unannotated_file_path):
                 "--force_overwrite"
             ]
 
+            # Append plugin flags for each requested plugin. Unknown
+            # names are silently skipped.
             if "alphamissense" in plugins:
                 docker_command.append("--plugin")
                 docker_command.append(f"AlphaMissense,file=/vep/{settings.ALPHA_MISSENSE}")
-                logging.info(f"Running alphamissense")
+                logging.info("Adding to docker command: alphamissense")
 
             if "revel" in plugins:
                 docker_command.append("--plugin")
                 docker_command.append(f"REVEL,file=/vep/{settings.REVEL},no_match=1")
-                logging.info(f"Adding to docker command: revel")
-                
+                logging.info("Adding to docker command: revel")
+
             if "bayesdel" in plugins:
                 docker_command.append("--plugin")
                 docker_command.append(f"BayesDel,file=/vep/{settings.BAYESDEL}")
-                logging.info(f"Adding to docker command: bayesdel")
-                
+                logging.info("Adding to docker command: bayesdel")
+
             if "spliceai" in plugins:
                 docker_command.append("--plugin")
-                docker_command.append(f"SpliceAI,snv=/vep/{settings.SPLICE_AI_SNV},indel=/vep/{settings.SPLICE_AI_INDEL}")
-                logging.info(f"Adding to docker command: spliceai")
+                docker_command.append(
+                    f"SpliceAI,snv=/vep/{settings.SPLICE_AI_SNV},"
+                    f"indel=/vep/{settings.SPLICE_AI_INDEL}"
+                )
+                logging.info("Adding to docker command: spliceai")
 
             if "maxentscan" in plugins:
                 docker_command.append("--plugin")
                 docker_command.append(f"MaxEntScan,/vep/{settings.MAXENTSCAN}")
-                logging.info(f"Adding to docker command: maxentscan")
+                logging.info("Adding to docker command: maxentscan")
 
             if "dbsc_snv" in plugins:
                 docker_command.append("--plugin")
                 docker_command.append(f"dbscSNV,/vep/{settings.DBSC_SNV}")
-                logging.info(f"Adding to docker command: dbsc_snv")
+                logging.info("Adding to docker command: dbsc_snv")
 
             logging.info("Docker command successfully built")
 
-        #State error as this software does not currently support GRCh37
         elif "37" in settings.ASSEMBLY:
-
-            logging.error("GRCh37 not currently supported. If you want to run GRCh37, please contact the project contributors")
+            # GRCh37 is recognised but not currently supported.
+            logging.error(
+                "GRCh37 not currently supported. If you want to run "
+                "GRCh37, please contact the project contributors"
+            )
             return None
 
         else:
-
             logging.error(f"Invalid genome build provided: {settings.ASSEMBLY}")
             return None
 
     except Exception as e:
-
         logging.exception("Error while constructing Docker command")
         print(f"There was an error: {e}")
         return
 
-    #Use subprocess run to run the docker command
     try:
-
         logging.info("Running VEP Docker command")
-
         logging.info("Full command:")
         logging.info(" ".join(docker_command))
 
@@ -189,19 +214,17 @@ def vep_wrapper(input_path, plugins, unannotated_file_path):
             logging.error("VEP execution failed")
 
     except Exception:
-
         logging.exception("Error occurred while running VEP subprocess")
         raise
-    
-    #return the path to the annotated file only
+
     return vep_file_path_annotated
 
-###############
-# for testing #
-###############
+
 if __name__ == "__main__":
-    #results = vep_wrapper("/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_minimal_vcf.vcf", 
-                            #"GRCh38")
     plugins = []
-    file_path = vep_wrapper("/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_minimal_vcf.vcf", 
-                            plugins)
+    file_path = vep_wrapper(
+        "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/"
+        "PKD1_variants_with_codes_from_uv_minimal_vcf.vcf",
+        plugins,
+        unannotated_file_path="",
+    )

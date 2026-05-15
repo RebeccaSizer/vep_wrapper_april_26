@@ -1,481 +1,424 @@
-"""
-Variant processing and annotation utilities.
+"""Variant processing and annotation utilities.
 
-This module contains functions for handling HGVS variants and processing
-Variant Effect Predictor (VEP) outputs. It supports extracting variants,
-cleaning VEP result files, and annotating variant data for downstream analysis.
+Functions for handling HGVS variants and processing Variant Effect
+Predictor (VEP) outputs. Supports extracting variants, cleaning VEP
+result files, and annotating variant data for downstream analysis.
 
 Functions
 ---------
-csv_to_variants:
-    Extracts HGVS variants (e.g. NM_XXXX:c.X_X) from an input CSV file
-    and returns them as a list of variant strings.
+csv_to_variants
+    Extract HGVS variants (e.g. NM_XXXX:c.X_X) from an input CSV file
+    and return them as a list of variant strings.
 
-vep_parser:
-    Cleans a VEP output TSV file by removing metadata/header lines and
-    returning a file path or dataframe suitable for parsing.
+csv_to_uv_links
+    Extract UV form filepaths from an input CSV, returning a dataframe
+    keyed by transcript + c. nomenclature (in the same canonical form
+    csv_to_variants produces) so the downstream merge aligns row-for-row.
 
-csv_annotation:
-    Parses a cleaned VEP TSV file and annotates a dataframe (typically
-    generated from hgvs_vv) with additional variant effect information
-    such as REVEL, AlphaMissense, SpliceAI, etc.
+vep_parser
+    Clean a VEP output TSV file by removing metadata lines (those
+    starting with ``##``). Modifies the file in place.
+
+csv_annotation
+    Parse a cleaned VEP TSV file and annotate a dataframe with REVEL,
+    AlphaMissense, BayesDel, SpliceAI, etc.
+
+splice_ai_parser
+    Expand SpliceAI predictions from VEP output into separate columns.
 
 Notes
 -----
-- Designed to integrate with HGVS → VCF → VEP pipeline.
-- Assumes input data follows HGVS nomenclature conventions.
-- Output dataframes are structured for downstream analysis.
-- Logging is used throughout for traceability and debugging.
+- Designed to integrate with the HGVS → VCF → VEP pipeline.
+- In-silico classifiers (REVEL, AlphaMissense, BayesDel) live in
+  ``modules/insilico_classifiers.py`` and are applied here via
+  ``.apply()``.
+- Final output layout (CSV / diagnostics CSV / xlsx) is handled by
+  ``modules/output_writer.py``, not in this file.
 
 Dependencies
 ------------
 - pandas
-- logging
-
 """
 
-############################################
-# import packages needed to run the script #
-############################################
-import os
+import re
 import logging
-import pandas as pd 
+import pandas as pd
 
-from modules import settings
-from modules.transcript_to_genomic import hgvs_vv
+from modules.insilico_classifiers import (
+    revel_classification,
+    am_classification,
+    bayesdel_classification,
+)
 
-###################################################
-# set up the logging configuration to track files #
-###################################################
+
 logging.basicConfig(
-    level=logging.DEBUG,  # Change to DEBUG for more detail
+    level=logging.DEBUG,
     format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[
         logging.FileHandler("variant_conversion.log"),
-        logging.StreamHandler()  # prints to console as well
+        logging.StreamHandler()
     ]
 )
 
-#############################################################################
-# Parse a CSV and create a list that contains variants in HGVS nomenclature #
-#############################################################################
+
+# Single source of truth for converting "c.965C_T" -> "c.965C>T" while
+# leaving delins/del/dup/ins position ranges (e.g. "c.5213_5214delinsAA")
+# untouched. Used by BOTH csv_to_variants and csv_to_uv_links so that the
+# variant keys they produce match.
+_NUCLEOTIDE_UNDERSCORE_RE = re.compile(r"([ACGTacgt])_([ACGTacgt])$")
+
+
+def normalise_c_nomenclature(change):
+    """Convert "c.965C_T" notation to canonical HGVS "c.965C>T".
+
+    Preserves underscores that act as position separators in
+    delins/del/dup/ins variants like "c.5213_5214delinsAA". The
+    substitution is anchored to the END of the string and only fires
+    between two nucleotide letters, so position-range underscores in the
+    middle of the string are never touched.
+
+    Args:
+        change: The c. nomenclature string to normalise. ``None`` is
+            returned unchanged.
+
+    Returns:
+        The normalised string, or the original input if it was ``None``.
+    """
+    if change is None:
+        return change
+    return _NUCLEOTIDE_UNDERSCORE_RE.sub(r"\1>\2", str(change))
+
+
 def csv_to_variants(file_path):
+    """Extract transcript HGVS variants from a CSV/TSV file.
 
+    The file must contain column headers containing "transcript" and
+    "c. nomenclature". Variants are returned in ``transcript:change``
+    format, with c. nomenclature normalised via
+    :func:`normalise_c_nomenclature`.
+
+    Args:
+        file_path: Path to the input CSV or TSV. The separator is
+            auto-detected.
+
+    Returns:
+        list[str]: HGVS variant strings in ``transcript:change`` format.
+
+    Raises:
+        Exception: Re-raises any error encountered while reading or
+            parsing the file, after logging it.
     """
-    Extract transcript HGVS variants from a CSV/TSV file and write them
-    to a list in transcript:change format. File must contain column headers
-    containing 'transcript' and 'c. nomenclature'.
-
-    Parameters
-    ----------
-    file_path : str
-        Path to the input TSV file containing transcript and c. nomenclature columns.
-
-    Returns
-    -------
-    variants: list
-        A list containing variants from the CSV in transcript:change format.
-        example: [NM_001009944.2:c.965C>T, NM_001009944.2:c.290A>G, NM_001009944.2:c.301A>G]
-
-    """
-    #Create a list object to store the variants from the CSV
     variants = []
-
-    # Load your variants file (tab-separated, no header)
     try:
-        
         logging.info(f"Starting processing file: {file_path}")
-
-        #read the CSV using pandas as a dataframe 
         csv_file = pd.read_csv(file_path, sep=None, engine="python")
-        
-        #.loc allows you to access a column by the label. : selects all rows. | means OR  
-        values = csv_file.loc[:, 
-            csv_file.columns.str.contains("transcript") | 
+
+        values = csv_file.loc[:,
+            csv_file.columns.str.contains("transcript") |
             (csv_file.columns == "c. nomenclature")
         ]
 
-        #set the column names to variables
         transcript_col = values.columns[values.columns.str.contains("transcript")][0]
         c_col = values.columns[values.columns.str.contains("c. nomenclature")][0]
 
         logging.info(f"Using transcript column: {transcript_col}")
         logging.info(f"Using HGVS c. nomenclature column: {c_col}")
 
-        #create a loop to iterate through the rows in the values df
-        for index, row in values.iterrows():
+        for _, row in values.iterrows():
+            transcript = str(row.loc[transcript_col]).strip()
+            change = str(row.loc[c_col]).strip()
+            hgvs_fixed = normalise_c_nomenclature(change)
+            variants.append(transcript + ":" + hgvs_fixed)
 
-            transcript = row.loc[transcript_col]
-            change = row.loc[c_col]
-            
-            type_of_var = ["delins", "del", "dup", "ins"]
-
-            #treat delins, del, dup, and ins differently (do not change "_" to ">")
-            for x in type_of_var:
-                if x in change:
-                    hgvs_fixed = change
-                    break
-
-                else:
-                    hgvs_fixed = change.replace("_", ">")
-
-            variant = transcript + ":" + hgvs_fixed
-            variants.append(variant)
-
-    #Raise error if CSV file not read.    
     except Exception as e:
         logging.error(f"Error reading variants file: {e}")
         raise
-    
-    #check how many variants were found - for audit purposes
-    no_of_variants = len(variants)
-    logging.info(f"Number of variants found: {no_of_variants}")
-    
-    #returns a list of variants
-    return variants 
 
-def read_variants(file_path):
-    with open(file_path, "r") as f:
-        variants = [line.strip() for line in f if line.strip()]
-        print (variants)
+    logging.info(f"Number of variants found: {len(variants)}")
     return variants
 
-######################################
-# Remove meta data from VEP response #
-######################################
-def vep_parser(vep_file_path):
+
+def csv_to_uv_links(file_path):
+    """Extract UV form filepaths from the input CSV.
+
+    The returned variant_key uses the same canonical conversion as
+    :func:`csv_to_variants`, so that the downstream merge in
+    ``variant_annotation.py`` matches every row — including delins
+    variants whose c. nomenclature contains underscores as position
+    separators. Duplicates on ``variant_key`` are removed so duplicate
+    input rows cannot inflate the merged output.
+
+    Args:
+        file_path: Path to the input CSV. The separator is auto-detected.
+
+    Returns:
+        pandas.DataFrame | None: A dataframe with columns
+        ``["variant_key", "uv_link"]``, deduplicated on ``variant_key``.
+        Returns ``None`` if the file cannot be read, or if the UV link
+        column or transcript / c. nomenclature columns are missing.
     """
-    This function takes the output file from vep and removes the metadata
-    rows that start with "##"
+    try:
+        df = pd.read_csv(file_path, sep=None, engine="python")
+    except Exception as e:
+        logging.error(f"Could not read input CSV for UV link extraction: {e}")
+        return None
 
-    Parameters
-    ----------
-    file_path : str
-        file path to the output vep tsv file. 
+    transcript_col = next((c for c in df.columns if "transcript" in c.lower()), None)
+    c_col = next((c for c in df.columns if "c. nomenclature" in c.lower()), None)
+    uv_col = next((c for c in df.columns if "uv" in c.lower() and "link" in c.lower()), None)
 
-    Returns
-    -------
-    file_path: str
-        returns same file path after meta data removal
+    if uv_col is None:
+        logging.info("No UV link column found in input CSV — skipping UV mapping")
+        return None
 
+    if transcript_col is None or c_col is None:
+        logging.warning("Could not locate transcript / c. nomenclature columns for UV link mapping")
+        return None
+
+    logging.info(f"Building UV link mapping from column: {uv_col}")
+
+    df["variant_key"] = (
+        df[transcript_col].astype(str).str.strip()
+        + ":"
+        + df[c_col].astype(str).str.strip().apply(normalise_c_nomenclature)
+    )
+
+    out = df[["variant_key", uv_col]].rename(columns={uv_col: "uv_link"})
+    # Deduplicate so duplicate input rows do not multiply downstream rows.
+    out = out.drop_duplicates(subset=["variant_key"], keep="first")
+    return out
+
+
+def read_variants(file_path):
+    """Read a plain-text file of HGVS variants, one per line.
+
+    Args:
+        file_path: Path to a text file with one HGVS variant per line.
+            Blank lines are skipped.
+
+    Returns:
+        list[str]: The non-empty, stripped lines from the file.
+    """
+    with open(file_path, "r") as f:
+        variants = [line.strip() for line in f if line.strip()]
+    return variants
+
+
+def vep_parser(vep_file_path):
+    """Remove metadata rows starting with "##" from a VEP output file.
+
+    The file is rewritten in place. If no non-metadata lines remain,
+    a ValueError is raised and the file is left untouched.
+
+    Args:
+        vep_file_path: Path to the VEP output TSV.
+
+    Returns:
+        str: The same path that was passed in, for convenient chaining.
+
+    Raises:
+        ValueError: If the file contains no lines after stripping
+            metadata rows.
+        Exception: Re-raises any other error encountered while reading
+            or writing the file, after logging it.
     """
     logging.info(f"vep file path: {vep_file_path}")
-
-    # get the file name
     output_file = vep_file_path.split("/")[-1]
-
     lines = []
 
-    #remove the metadata from the file
     try:
         with open(vep_file_path, "r") as vep_file:
-            
             for line in vep_file:
-                # Skip metadata lines starting with ##
                 if not line.startswith("##"):
                     lines.append(line)
-                
+
         if not lines:
             raise ValueError(f"No valid lines found in {vep_file_path} after removing metadata.")
-                
-                # Overwrite original file
+
         with open(vep_file_path, "w") as f:
             f.writelines(lines)
 
         logging.info(f"Cleaned VEP file with only headers saved to {output_file}")
-
         return vep_file_path
 
-    # error handling 
     except Exception as e:
         logging.error(f"Error processing file {vep_file_path}: {e}")
         raise
-        
 
-########################################################################################
-# Parse VEP tab-delimited output and extract REVEL, BayesDel, and AlphaMissense scores #
-# Write to CSV with all information                                                    #
-########################################################################################
+
 def csv_annotation(vep_output_path, vv_df, plugins, output):
+    """Annotate variant data with scores extracted from VEP output.
+
+    Reads the VEP TSV at ``vep_output_path`` (cleaning metadata lines
+    first via :func:`vep_parser`), applies in-silico classifications
+    for the requested plugins, merges the resulting columns onto
+    ``vv_df`` by stripped HGVSc, flags transcript-version drift between
+    the input and what VEP used, and writes the result to ``output``.
+
+    The final user-facing layout (column order, diagnostics split,
+    .xlsx formatting) is applied later by
+    ``modules.output_writer.write_outputs``.
+
+    Args:
+        vep_output_path: Path to the VEP output TSV. The file is
+            modified in place by :func:`vep_parser` to strip metadata.
+        vv_df: DataFrame of VariantValidator results, must contain a
+            ``transcript`` column. Mutated: this function adds and then
+            removes helper columns and merges VEP columns onto it.
+        plugins: Iterable of VEP plugin names to apply. Recognised
+            values: ``"revel"``, ``"alphamissense"``, ``"bayesdel"``,
+            ``"spliceai"``, ``"maxentscan"``, ``"dbsc_snv"``. Unknown
+            values are ignored.
+        output: Path to write the annotated CSV.
+
+    Returns:
+        None. Errors are logged rather than raised, so the caller
+        should check that ``output`` was actually written.
     """
-    Annotate variant data with scores extracted from VEP output.
-
-    This function parses a tab-delimited Variant Effect Predictor (VEP) output file,
-    extracts selected annotation scores (e.g. REVEL, AlphaMissense, BayesDel,
-    SpliceAI, MaxEntScan, dbscSNV), and merges them with an existing dataframe
-    of variants (typically generated from hgvs_vv).
-
-    The function supports optional plugins and dynamically selects relevant
-    columns based on the plugins specified. The annotated dataframe is then
-    written to a CSV file.
-
-    Parameters
-    ----------
-    vep_output_path : str
-        Path to the VEP output file (TSV format).
-
-    vv_df : pandas.DataFrame
-        DataFrame containing variant information (e.g. transcript-level HGVS
-        identifiers) to be annotated. Must contain a 'transcript' column.
-
-    plugins : list of str
-        List of annotation plugins to extract from the VEP output.
-        Supported plugins include:
-        - "revel"
-        - "alphamissense"
-        - "bayesdel"
-        - "spliceai"
-        - "maxentscan"
-        - "dbsc_snv"
-
-    output : str
-        Path to the output CSV file where the annotated dataframe will be saved.
-
-    Returns
-    -------
-    None
-        The annotated dataframe is written to disk. No value is returned.
-    
-    """
-
-    # Load VEP output
     logging.info(f"Loading VEP output from {vep_output_path}")
-    
+
     try:
-        # Remove metadata from the vep file
         vep_file_path = vep_parser(vep_output_path)
         df_vep = pd.read_csv(vep_file_path, sep="\t")
-
         logging.info(f"VEP output loaded. Shape: {df_vep.shape}")
 
-        # Remove transcript version from vv_df
-        vv_df["transcript_clean"] = vv_df["transcript"].str.replace(r"\.\d+:", ":", regex=True)
+        vv_df["transcript_original"] = vv_df["transcript"].str.replace(r"\.\d+:", ":", regex=True)
+        df_vep["HGVSc_stripped"] = df_vep["HGVSc"].str.replace(r"\.\d+:", ":", regex=True)
+        df_vep = df_vep.drop_duplicates(subset="HGVSc_stripped")
 
-
-        # remove transcript version from vep output
-        # This needs to be completed as VEP only returns annotations for the most recent transcript
-        df_vep["HGVSc_clean"] = df_vep["HGVSc"].str.replace(r"\.\d+:", ":", regex=True)
-        
-        #remove duplicates of the same transcript
-        df_vep = df_vep.drop_duplicates(subset="HGVSc_clean")
-
-        #splice_ai in plugins, process the splice_ai output with splice_ai_parser
         if "spliceai" in plugins and "SpliceAI_pred" in df_vep.columns:
             df_vep = splice_ai_parser(df_vep)
-        
+
+        # Apply in-silico score classifications
         if "revel" in plugins and "REVEL" in df_vep.columns:
-            df_vep = revel_classification(df_vep)
-            
+            df_vep["REVEL_prediction"] = df_vep["REVEL"].apply(revel_classification)
+
         if "alphamissense" in plugins and "am_pathogenicity" in df_vep.columns:
-            df_vep = am_classification(df_vep)
+            df_vep["AlphaMissense"] = df_vep["am_pathogenicity"]
+            df_vep["AlphaMissense_prediction"] = df_vep["AlphaMissense"].apply(am_classification)
 
-        #create a list of columns that will be merged
-        cols_to_merge = ["HGVSc_clean"]
-        cols_to_merge.append("Feature")
+        if "bayesdel" in plugins and "BayesDel" in df_vep.columns:
+            df_vep["BayesDel_prediction"] = df_vep["BayesDel"].apply(bayesdel_classification)
 
-        #add to the merge list depending on what plugins are selected
+        # Build the list of columns to bring across in the merge.
+        cols_to_merge = ["HGVSc_stripped"]
+
         if "revel" in plugins:
             if "REVEL" in df_vep.columns:
-                cols_to_merge += ["REVEL", "REVEL Pathogenicity"]
-
+                cols_to_merge += ["REVEL", "REVEL_prediction"]
             else:
                 logging.warning("REVEL column not found")
 
         if "alphamissense" in plugins:
-            if {"am_classification", "am_pathogenicity"}.issubset(df_vep.columns):
-                cols_to_merge += ["am_pathogenicity", "am_classification"]
+            if "AlphaMissense" in df_vep.columns:
+                cols_to_merge += ["AlphaMissense", "AlphaMissense_prediction"]
             else:
                 logging.warning("alphamissense column not found")
 
         if "bayesdel" in plugins:
             if "BayesDel" in df_vep.columns:
-                cols_to_merge.append("BayesDel")
+                cols_to_merge += ["BayesDel", "BayesDel_prediction"]
             else:
                 logging.warning("BayesDel column not found")
 
         if "spliceai" in plugins:
-            if {"Splice_AI_DS_acceptor_gain",
-                "Splice_AI_DS_acceptor_loss",
-                "Splice_AI_DS_donor_gain",
-                "Splice_AI_DS_donor_loss",
-                "Splice_AI_DP_acceptor_gain",
-                "Splice_AI_DP_acceptor_loss",
-                "Splice_AI_DP_donor_gain",
-                "Splice_AI_DP_donor_loss"}.issubset(df_vep.columns):
-
-                splice_cols = [
-                    "Splice_AI_DS_acceptor_gain",
-                    "Splice_AI_DS_acceptor_loss",
-                    "Splice_AI_DS_donor_gain",
-                    "Splice_AI_DS_donor_loss",
-                    "Splice_AI_DP_acceptor_gain",
-                    "Splice_AI_DP_acceptor_loss",
-                    "Splice_AI_DP_donor_gain",
-                    "Splice_AI_DP_donor_loss"
-                ]
+            splice_cols = [
+                "Splice_AI_DS_acceptor_gain", "Splice_AI_DS_acceptor_loss",
+                "Splice_AI_DS_donor_gain", "Splice_AI_DS_donor_loss",
+                "Splice_AI_DP_acceptor_gain", "Splice_AI_DP_acceptor_loss",
+                "Splice_AI_DP_donor_gain", "Splice_AI_DP_donor_loss",
+            ]
+            if set(splice_cols).issubset(df_vep.columns):
                 cols_to_merge += splice_cols
-                
-
             else:
                 logging.warning("SpliceAI column not found")
 
         if "maxentscan" in plugins:
             if {"MaxEntScan_alt", "MaxEntScan_ref"}.issubset(df_vep.columns):
-                cols_to_merge += ["MaxEntScan_alt", "MaxEntScan_ref"] 
+                cols_to_merge += ["MaxEntScan_alt", "MaxEntScan_ref"]
             else:
-                    logging.warning("MaxEntScan column not found")
+                logging.warning("MaxEntScan column not found")
 
         if "dbsc_snv" in plugins:
             if {"ada_score", "rf_score"}.issubset(df_vep.columns):
                 cols_to_merge += ["ada_score", "rf_score"]
             else:
                 logging.warning("dbsc_snv column not found")
-        
 
-        #merge the columns from VEP into the variant dataframe produced by hgvs_vv
+        # Merge VEP annotations onto the variant dataframe.
+        cols_to_merge = cols_to_merge + ["HGVSc"]
         vv_df = vv_df.merge(
             df_vep[cols_to_merge],
-            left_on="transcript_clean",
-            right_on="HGVSc_clean",
+            left_on="transcript_original",
+            right_on="HGVSc_stripped",
             how="left"
         )
+        vv_df = vv_df.rename(columns={
+            "transcript": "transcript_input",
+            "HGVSc": "transcript_used_by_vep"
+        })
 
-        vv_df = vv_df.rename(columns={"Feature": "Updated transcript (used for VEP)"})
-        vv_df = vv_df.drop(columns=["transcript_clean", "HGVSc_clean"])
+        def _classify_transcript(row):
+            """Categorise whether VEP used the input transcript verbatim.
+
+            Returns one of: ``"no_match"`` (VEP returned no row),
+            ``"identical"`` (input == used), ``"version_changed"``
+            (same accession, different version), or
+            ``"transcript_changed"`` (different accession entirely).
+            """
+            if pd.isna(row["transcript_used_by_vep"]):
+                return "no_match"
+            if row["transcript_input"] == row["transcript_used_by_vep"]:
+                return "identical"
+            in_acc = row["transcript_input"].split(".")[0]
+            vep_acc = row["transcript_used_by_vep"].split(".")[0]
+            if in_acc == vep_acc:
+                return "version_changed"
+            return "transcript_changed"
+
+        vv_df["transcript_match_status"] = vv_df.apply(_classify_transcript, axis=1)
+
+        vv_df = vv_df.drop(columns=["transcript_original", "HGVSc_stripped"])
         logging.info("Annotation merge complete")
 
-    #raie exception if fail to process VEP output 
     except Exception as e:
         logging.error(f"Failed to process VEP output: {e}")
         return
 
-    #write to a csv file at the output destination
     try:
         vv_df.to_csv(output, index=False)
-        logging.info(f"Annotated CSV saved to {output}")
-
+        logging.info(f"Working annotated CSV saved to {output} (final layout applied later)")
     except Exception as e:
-        logging.error(f"Failed to save annotated CSV: {e}")
+        logging.error(f"Failed to save working CSV: {e}")
 
 
-######################################################
-# Process Splice_AI VEP output into separate columns #
-######################################################
 def splice_ai_parser(vep_df):
+    """Expand SpliceAI predictions into separate columns.
+
+    Splits the pipe-delimited ``SpliceAI_pred`` column into the
+    individual delta-score (DS) and delta-position (DP) columns for
+    acceptor/donor gain and loss. The input dataframe is mutated in
+    place and also returned.
+
+    Args:
+        vep_df: VEP output dataframe. If the ``SpliceAI_pred`` column
+            is absent, the dataframe is returned unchanged.
+
+    Returns:
+        pandas.DataFrame: The same dataframe, with the expanded columns
+        added when ``SpliceAI_pred`` was present.
     """
-    Parse and expand SpliceAI predictions from VEP output.
-
-    This function extracts SpliceAI prediction values from the
-    'SpliceAI_pred' column in a VEP dataframe and splits them into
-    separate columns representing delta scores (DS) and delta positions (DP)
-    for acceptor and donor gain/loss events.
-
-    The SpliceAI output is expected to be a pipe-delimited string
-    containing multiple fields, which are expanded into the following columns:
-
-        - SYMBOL
-        - Splice_AI_DS_acceptor_gain
-        - Splice_AI_DS_acceptor_loss
-        - Splice_AI_DS_donor_gain
-        - Splice_AI_DS_donor_loss
-        - Splice_AI_DP_acceptor_gain
-        - Splice_AI_DP_acceptor_loss
-        - Splice_AI_DP_donor_gain
-        - Splice_AI_DP_donor_loss
-
-    Parameters
-    ----------
-    vep_df : pandas.DataFrame
-        DataFrame containing VEP output. Must include the column
-        'SpliceAI_pred' for parsing to occur.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The input dataframe with additional columns for each parsed
-        SpliceAI field. If 'SpliceAI_pred' is not present, the original
-        dataframe is returned unchanged.
-
-    Notes
-    -----
-    - The function assumes the 'SpliceAI_pred' column follows the standard
-      VEP plugin format with pipe-separated values.
-    - If splitting fails, a warning is logged and the dataframe is returned
-      without modification.
-    - Existing columns with the same names may be overwritten.
-
-    """
-
     cols = [
-    "SYMBOL",
-    "Splice_AI_DS_acceptor_gain",
-    "Splice_AI_DS_acceptor_loss",
-    "Splice_AI_DS_donor_gain",
-    "Splice_AI_DS_donor_loss",
-    "Splice_AI_DP_acceptor_gain",
-    "Splice_AI_DP_acceptor_loss",
-    "Splice_AI_DP_donor_gain",
-    "Splice_AI_DP_donor_loss"
+        "SYMBOL",
+        "Splice_AI_DS_acceptor_gain", "Splice_AI_DS_acceptor_loss",
+        "Splice_AI_DS_donor_gain", "Splice_AI_DS_donor_loss",
+        "Splice_AI_DP_acceptor_gain", "Splice_AI_DP_acceptor_loss",
+        "Splice_AI_DP_donor_gain", "Splice_AI_DP_donor_loss",
     ]
-
     if "SpliceAI_pred" in vep_df.columns:
         try:
-
             logging.info("Splitting SpliceAI_pred into separate columns")
-
-            #split the output by | into cols
             vep_df[cols] = vep_df["SpliceAI_pred"].str.split(r"\|", expand=True)
-            logging.info(f"Successfully split column. Sample:\n{vep_df[cols].head()}")
-        
-        except:
-            logging.warning("SpliceAI_pred column not found in dataframe")
-        
+        except Exception as e:
+            logging.warning(f"SpliceAI_pred column could not be split: {e}")
     return vep_df
-
-def revel_classification(vep_df):
-    
-    # Ensure REVEL is numeric
-    vep_df["REVEL"] = pd.to_numeric(vep_df["REVEL"], errors="coerce")
-    
-    # Initialise column
-    vep_df["REVEL Pathogenicity"] = "uncertain"
-    
-    # Apply thresholds
-    vep_df.loc[vep_df["REVEL"] >= 0.7, "REVEL Pathogenicity"] = "pathogenic"
-    vep_df.loc[vep_df["REVEL"] <= 0.4, "REVEL Pathogenicity"] = "benign"
-    
-    return vep_df
-
-def am_classification(vep_df):
-    
-    # Ensure numeric
-    vep_df["am_pathogenicity"] = pd.to_numeric(vep_df["am_pathogenicity"], errors="coerce")
-    
-    # Initialise column
-    vep_df["am_classification"] = "uncertain"
-    
-    # Apply thresholds
-    vep_df.loc[vep_df["am_pathogenicity"] >= 0.564, "am_classification"] = "pathogenic"
-    vep_df.loc[vep_df["am_pathogenicity"] <= 0.34, "am_classification"] = "benign"
-    
-    return vep_df
-
-
-###############
-# for testing #
-###############
-if __name__ =="__main__":
-
-    file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/test_file.csv"
-    vep_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_vep_output_annotated.tsv"
-    HGVS_list = ['NM_001009944.2:c.965C>T', 'NM_001009944.2:c.290A>G', 'NM_001009944.2:c.301A>G', 'NC_000016.10:g.2114537G>A']
-    plugins = ["revel", "alphamissense", "bayesdel"]
-    #create the dataframe
-    result = csv_to_variants(file)
-    print(result) 
-    #genomic_df = hgvs_vv(HGVS_list)
-    #result = csv_annotation(vep_file, genomic_df, plugins, "tmp_dir/testfile.csv")
-    
-
-
-    
