@@ -15,7 +15,7 @@ from modules.vep_wrapper import vep_wrapper
 
 
 logging.basicConfig(
-    level=logging.DEBUG,  # Change to DEBUG for more detail
+    level=logging.INFO,  # Change to DEBUG for more detail
     format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[
         logging.FileHandler("variant_annotation.log"),

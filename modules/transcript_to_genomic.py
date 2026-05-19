@@ -58,10 +58,10 @@ from modules import settings
 # set up the logging configuration to track files #
 ###################################################
 logging.basicConfig(
-    level=logging.DEBUG, 
+    level=logging.INFO, 
     format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[
-        logging.FileHandler("variant_conversion.log"),
+        logging.FileHandler("variant_annotation.log"),
         logging.StreamHandler()
     ]
 )
@@ -249,8 +249,6 @@ def genomic_to_vcf(variants):
         chrom = row["chrom"]
         ref = row["ref"]
         alt = row["alt"]
-                    
-        logging.info(f"Starting processing of {index} : {row} into vcf")
     
         #append the record list with the variant details needed for the vcf
         record.append((transcript, chrom, pos, ref, alt))
@@ -287,5 +285,5 @@ if __name__=="__main__":
     genomic_file = "/data/dev/beckys/beckys/software_engineering/vep_wrapper/data/PKD1_variants_with_codes_from_uv_genomic_variants.txt"
     
     genomic_df = hgvs_vv(HGVS_list) 
-    genomic_to_vcf(genomic_df)
+    #genomic_to_vcf(genomic_df)
 

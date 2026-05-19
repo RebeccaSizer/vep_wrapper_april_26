@@ -8,6 +8,7 @@ from modules.parser import csv_to_variants, vep_parser, csv_annotation, splice_a
 # tests for csv_to variant         #
 ####################################
 
+#create a fixture that makes a tempory file to write to - this is the test starting file. 
 @pytest.fixture
 def make_tsv(tmp_path):
     def _make(dataframe):
@@ -146,7 +147,7 @@ class TestVepParser:
 @pytest.fixture
 def make_vep_csv(tmp_path):
     def _make_vep_csv(columns, rows):
-        file_path = tmp_path / "test_vep.csv"#
+        file_path = tmp_path / "test_vep.csv"
         df = pd.DataFrame(rows, columns=columns)
         df.to_csv(file_path, sep="\t", index=False)
         return file_path
@@ -155,10 +156,11 @@ def make_vep_csv(tmp_path):
 class TestCsvAnnotation():
     def test_csv_annotation_basic(self, tmp_path, make_vep_csv):
 
-        columns = ["HGVSc", "REVEL", "BayesDel", "am_classification", "am_pathogenicity"]
-        rows = [["NM_001:c.123A>G", 0.5, 0.2, "class1", 0.8],
-        ["NM_001:c.456T>C", 0.7, 0.4, "class2", 0.6]
+        columns = ["Feature", "HGVSc", "REVEL", "BayesDel", "am_classification", "am_pathogenicity"]
+        rows = [["NM_001", "NM_001:c.123A>G", 0.5, 0.2, "class1", 0.8],
+        ["NM_001", "NM_001:c.456T>C", 0.7, 0.4, "class2", 0.6]
         ]
+    
 
         vep_file = make_vep_csv(columns, rows)
 
